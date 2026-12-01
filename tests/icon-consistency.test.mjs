@@ -63,8 +63,7 @@ test("main navigation and Places render the same five icons, labels and destinat
   const expected = [
     ["/", "Home", "house"], ["/nav", "Nav", "compass"],
     ["/agents", "Agents", "bot"],
-    ["/pi-web", "Pi Web", "message-square-code"],
-    ["/cloudcli", "CloudCLI", "panels-top-left"], ["/about", "About", "info"],
+    ["/about", "About", "info"],
   ];
   for (const [html, size] of [[shell(), 18], [renderToStaticMarkup(createElement(PlacesSidebar, { active: "/about" })), 16]]) {
     const entries = links(html).slice(0, expected.length);

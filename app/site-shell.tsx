@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Compass, Home, Info, MessageSquareCode, Monitor, Moon, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Sun } from "lucide-react";
+import { Bot, Compass, Home, Info, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { GlobalSearch } from "./global-search/global-search";
@@ -23,8 +23,6 @@ const navigation = [
   { href: "/", label: "Home", icon: Home },
   { href: "/nav", label: "Nav", icon: Compass },
   { href: "/agents", label: "Agents", icon: Bot },
-  { href: "/pi-web", label: "Pi Web", icon: MessageSquareCode },
-  { href: "/cloudcli", label: "CloudCLI", icon: PanelsTopLeft },
   { href: "/about", label: "About", icon: Info },
 ];
 

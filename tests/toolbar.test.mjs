@@ -37,17 +37,10 @@ test("toolbar shell icons share an 18px size without changing navigation", () =>
   const sizes = [...shell.matchAll(/size=\{(\d+)\}/g)].map((match) => Number(match[1]));
   assert.equal(sizes.length, 4);
   assert.ok(sizes.every((size) => size === 18));
-  for (const route of ["/", "/nav", "/pi-web", "/cloudcli", "/about"]) assert.ok(shell.includes(`href: "${route}"`));
+  for (const route of ["/", "/nav", "/agents", "/about"]) assert.ok(shell.includes(`href: "${route}"`));
   assert.match(shell, /aria-current=\{active === href \? "page" : undefined\}/);
 });
 
-test("toolbar and Places share semantic Pi Web and CloudCLI icons", () => {
-  const places = readFileSync(new URL("../app/places-sidebar.tsx", import.meta.url), "utf8");
-  assert.match(shell, /\{ href: "\/pi-web", label: "Pi Web", icon: MessageSquareCode \}/);
-  assert.match(shell, /\{ href: "\/cloudcli", label: "CloudCLI", icon: PanelsTopLeft \}/);
-  assert.match(places, /href="\/pi-web"><MessageSquareCode size=\{16\} \/> Pi Web<\/Link>/);
-  assert.match(places, /href="\/cloudcli"><PanelsTopLeft size=\{16\} \/> CloudCLI<\/Link>/);
-});
 
 for (const [name, value, label, iconCount, disabled] of [
   ["signed out", {}, "Sign in", 1, false],

@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
-import { agentHandoffPath, pdfToEpubHandoff } from "../app/lib/agent-handoff.ts";
 import { GET as health } from "../app/api/health/route.ts";
 import { reorderTaskProjects } from "../app/tasks/project-order.ts";
 import nextConfig from "../next.config.ts";
@@ -16,19 +15,6 @@ test("Tasks uses a prerendered client shell like Navigator while private data st
   assert.match(home, /<TaskManager \/>/);
 });
 
-test("PDF handoff carries a private structured reference into Agent", () => {
-  const prompt = pdfToEpubHandoff("drive", "Books/中文扫描.pdf", "中文扫描.pdf", 1234);
-  assert.match(prompt, /^\/skill:pdf-to-epub/);
-  assert.match(prompt, /<pi-file-reference>/);
-  assert.match(prompt, /"source":"drive"/);
-  assert.match(prompt, /"remote":"Books\/中文扫描.pdf"/);
-  const path = agentHandoffPath(prompt);
-  const destination = new URL(path, "https://labulubius.com");
-  assert.equal(destination.origin, "https://labulubius.com");
-  assert.equal(destination.pathname, "/pi-web");
-  assert.equal(destination.searchParams.get("handoff"), prompt);
-  assert.throws(() => pdfToEpubHandoff("drive", "", "book.pdf", 1), /Invalid/);
-});
 
 test("personal tasks keep private atomic storage and owner-only APIs", async () => {
   const server = await readFile(new URL("../app/lib/tasks-server.ts", import.meta.url), "utf8");
@@ -99,7 +85,6 @@ test("production health checks distinguish retired Drive from live services", as
   assert.doesNotMatch(script, /RETIRED_DRIVE_ORIGIN/);
   assert.match(script, /NXDOMAIN/);
   assert.match(script, /status.*404/);
-  assert.match(script, /AGENT_ORIGIN:-https:\/\/pi-web\.labulubius\.com/);
   assert.match(script, /\$main_origin\/pi/);
   assert.match(script, /RETIRED_AGENT_HOSTNAME:-pi\.labulubius\.com/);
   assert.match(script, /\$main_origin\/feeds/);
@@ -111,8 +96,8 @@ test("global headers include baseline browser protections", async () => {
   const rules = await nextConfig.headers();
   const headers = new Map(rules[0].headers.map(({ key, value }) => [key.toLowerCase(), value]));
   assert.match(headers.get("content-security-policy"), /frame-ancestors 'none'/);
-  assert.match(headers.get("content-security-policy"), /frame-src https:\/\/pi-web\.labulubius\.com/);
-  assert.match(headers.get("content-security-policy"), /connect-src[^;]*https:\/\/pi-web\.labulubius\.com/);
+  assert.match(headers.get("content-security-policy"), /frame-src 'none'/);
+  assert.doesNotMatch(headers.get("content-security-policy"), /pi-web\.labulubius\.com|cloudcli\.labulubius\.com/);
   assert.doesNotMatch(headers.get("content-security-policy"), /pi\.labulubius\.com/);
   assert.doesNotMatch(headers.get("content-security-policy"), /share\.labulubius\.com/);
   assert.doesNotMatch(headers.get("content-security-policy"), /drive\.labulubius\.com/);
@@ -125,26 +110,15 @@ test("global headers include baseline browser protections", async () => {
   assert.equal(homeHeaders.get("clear-site-data"), '"cache"');
 });
 
-test("old /pi stays removed while the embedded Pi Web lives at /pi-web without redirects", async () => {
-  await assert.rejects(access(new URL("../app/pi", import.meta.url)), { code: "ENOENT" });
-  await access(new URL("../app/pi-web/page.tsx", import.meta.url));
-  const redirects = await nextConfig.redirects?.() ?? [];
-  assert.ok(redirects.every(({ source }) => source !== "/pi" && source !== "/pi-web" && !source.startsWith("/pi/")));
-});
-
-test("Pi Web navigation stays on the main-site /pi-web route and preserves account controls", async () => {
-  const sidebar = await readFile(new URL("../app/places-sidebar.tsx", import.meta.url), "utf8");
-  const access = await readFile(new URL("../app/owner-access.tsx", import.meta.url), "utf8");
-  const shell = await readFile(new URL("../app/site-shell.tsx", import.meta.url), "utf8");
-
-  for (const source of [sidebar, shell]) {
-    assert.match(source, /["']\/pi-web["']/);
-    assert.doesNotMatch(source, /["']\/pi["']|https:\/\/pi(?:-web)?\.labulubius\.com/);
+test("retired /pi, /pi-web, and /cloudcli routes and iframe wrappers stay removed", async () => {
+  for (const rel of ["../app/pi", "../app/pi-web", "../app/cloudcli", "../app/persistent-agent.tsx", "../app/persistent-cloudcli.tsx"]) {
+    await assert.rejects(access(new URL(rel, import.meta.url)), { code: "ENOENT" });
   }
-  assert.doesNotMatch(sidebar, /href="\/(?:drive|share|note)"/);
-  assert.doesNotMatch(access, /AccountControl/);
-  assert.match(shell, /<AccountControl \/>/);
-  assert.doesNotMatch(shell, /href: "\/(?:share|note)"/);
+  const sidebar = await readFile(new URL("../app/places-sidebar.tsx", import.meta.url), "utf8");
+  const shell = await readFile(new URL("../app/site-shell.tsx", import.meta.url), "utf8");
+  for (const source of [sidebar, shell]) {
+    assert.doesNotMatch(source, /["']\/(?:pi|pi-web|cloudcli)["']|https:\/\/(?:pi(?:-web)?|cloudcli)\.labulubius\.com/);
+  }
 });
 
 test("retired Note route and navigation stay absent", async () => {
