@@ -2,7 +2,7 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Folder, Globe2, LayoutGrid, Pencil, Star, Trash2 } from "lucide-react";
+import { Folder, Globe2, LayoutGrid, Pencil, Trash2 } from "lucide-react";
 import type { Category, Site } from "./sites";
 
 export function SortableCategoryRow({
@@ -50,20 +50,18 @@ export function SortableCategoryRow({
 
 export function SiteCard({
   site,
-  category,
+  categoryLabel,
   isAdmin,
   canReorder,
   onEdit,
   onDelete,
-  onFavorite,
 }: {
   site: Site;
-  category?: Category;
+  categoryLabel: string;
   isAdmin: boolean;
   canReorder: boolean;
   onEdit: () => void;
   onDelete: () => void;
-  onFavorite: () => void;
 }) {
   const icon = site.icon_url;
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -73,7 +71,7 @@ export function SiteCard({
 
   return (
     <article
-      className={`site-card${isAdmin ? " admin" : ""}${site.is_favorite ? " favorite" : ""}${canReorder ? " reorderable" : ""}${isDragging ? " dragging" : ""}`}
+      className={`site-card${isAdmin ? " admin" : ""}${canReorder ? " reorderable" : ""}${isDragging ? " dragging" : ""}`}
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
       {...(canReorder ? listeners : {})}
@@ -103,12 +101,11 @@ export function SiteCard({
           <span className="site-card-copy">
             <strong>{site.name}</strong>
             <small>{site.description || site.url}</small>
-            <em>{category?.name ?? "Uncategorized"}</em>
+            <em>{categoryLabel || "Uncategorized"}</em>
           </span>
         </div>
       </a>
       <span className="site-card-actions" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-        <button className={site.is_favorite ? "favorite-button active" : "favorite-button"} type="button" disabled={!isAdmin} onClick={onFavorite} aria-label={`${site.is_favorite ? "Remove" : "Add"} ${site.name} ${site.is_favorite ? "from" : "to"} favorites`} title={site.is_favorite ? "Remove from favorites" : "Add to favorites"}><Star size={14} fill={site.is_favorite ? "currentColor" : "none"} /></button>
         <button type="button" disabled={!isAdmin} onClick={onEdit} aria-label={`Edit ${site.name}`} title="Edit website"><Pencil size={14} /></button>
         <button type="button" disabled={!isAdmin} onClick={onDelete} aria-label={`Delete ${site.name}`} title="Delete website"><Trash2 size={14} /></button>
       </span>

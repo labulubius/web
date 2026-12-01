@@ -71,17 +71,30 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
     const current = ++request.current;
     setSiteState((state) => ({ ...state, status: "loading" }));
     try {
-      const [categoryResult, siteResult] = await Promise.all([
+      const [categoryResult, siteResult, linkResult] = await Promise.all([
         supabase.from("navigator_categories").select("*").order("sort_order").order("name"),
         supabase.from("navigator_sites").select("*").order("sort_order").order("name"),
+        supabase.from("navigator_site_categories").select("site_id, category_id, sort_order").order("sort_order"),
       ]);
       if (current !== request.current) return;
       const error = categoryResult.error ?? siteResult.error;
       if (error) throw error;
+      const linksBySite = new Map<string, string[]>();
+      if (!linkResult.error && Array.isArray(linkResult.data)) {
+        for (const row of linkResult.data as { site_id: string; category_id: string }[]) {
+          const list = linksBySite.get(row.site_id) ?? [];
+          list.push(row.category_id);
+          linksBySite.set(row.site_id, list);
+        }
+      }
       setSiteState({
         status: "ready",
         categories: (categoryResult.data ?? []) as Category[],
-        sites: (siteResult.data ?? []).map((site) => ({ ...site, is_favorite: site.is_favorite === true })) as Site[],
+        sites: (siteResult.data ?? []).map((site) => {
+          const base = { ...site, is_favorite: site.is_favorite === true } as Site;
+          const ids = linksBySite.get(base.id);
+          return ids && ids.length > 0 ? { ...base, category_ids: [...new Set(ids)] } : base;
+        }),
         loadedAt: Date.now(),
       });
     } catch {
@@ -236,7 +249,7 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
           {pageResults.map((result, index) => renderOption(result, index))}
         </div>}
         {siteResults.length > 0 && <div role="group" aria-labelledby={`${baseId}-sites`}>
-          <div id={`${baseId}-sites`} className="global-search-group">{trimmed ? "Websites" : "Favorites"}</div>
+          <div id={`${baseId}-sites`} className="global-search-group">Websites</div>
           {siteResults.map((result, index) => renderOption(result, pageResults.length + index))}
         </div>}
       </div>

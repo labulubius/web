@@ -289,7 +289,7 @@ export async function createTask(input: unknown) {
       startDate: range.startDate, endDate: range.endDate, isImportant, importantSortOrder,
       createdAt: now, updatedAt: now,
     };
-    data.tasks.unshift(task);
+    data.tasks.push(task);
     await writeData(root, data);
     return data;
   });

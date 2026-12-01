@@ -59,22 +59,25 @@ test("site search covers every category and matches name, description, URL and c
   assert.deepEqual(searchSites(sites, categories, "git")[0], { kind: "site", id: "site:git", title: "git", detail: "git.example · Development", href: "https://git.example", iconUrl: null });
 });
 
-test("better matches come first, then favorites, then Navigator order", () => {
+test("better matches come first, then Navigator order, and multi-group sites match every assigned group", () => {
   const sites = [
     site("docs", "dev", { name: "Docs hub", sort_order: 0 }),
     site("tools", "read", { name: "Hub tools", sort_order: 5 }),
-    site("mail", "dev", { name: "Hub mail", sort_order: 9, is_favorite: true }),
+    site("mail", "dev", { name: "Hub mail", sort_order: 9, category_ids: ["dev", "read"] }),
   ];
-  assert.deepEqual(titles(searchSites(sites, categories, "hub")), ["Hub mail", "Hub tools", "Docs hub"]);
+  assert.deepEqual(titles(searchSites(sites, categories, "hub")), ["Hub tools", "Hub mail", "Docs hub"]);
+  const multiMatch = searchSites(sites, categories, "reading");
+  assert.deepEqual(titles(multiMatch), ["Hub tools", "Hub mail"]);
+  assert.equal(multiMatch[1].detail, "mail.example · Development · Reading");
 });
 
-test("an empty query lists favorites in their Navigator order", () => {
+test("an empty query lists no websites until the user types a keyword", () => {
   const sites = [
     site("book", "read", { is_favorite: true, favorite_sort_order: 1 }),
     site("git", "dev", { is_favorite: true, favorite_sort_order: 0 }),
     site("plain", "dev"),
   ];
-  assert.deepEqual(titles(searchSites(sites, categories, "")), ["git", "book"]);
+  assert.deepEqual(titles(searchSites(sites, categories, "")), []);
 });
 
 test("site results are capped and never include URLs that are not web links", () => {
@@ -102,7 +105,7 @@ test("Ctrl+K and ⌘K open search anywhere; / only when not typing", () => {
 test("websites are requested and shown only for the site owner", () => {
   assert.match(component, /if \(!open \|\| authLoading \|\| !isAdmin\) return;/);
   assert.match(component, /isAdmin \? searchSites\(/);
-  assert.equal([...component.matchAll(/supabase\.from\(/g)].length, 2);
+  assert.equal([...component.matchAll(/supabase\.from\(/g)].length, 3);
 });
 
 test("the toolbar renders search from the shared navigation list", () => {

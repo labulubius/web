@@ -1,4 +1,3 @@
-import { visibleSites } from "../nav/site-filter";
 import type { Category, Site } from "../nav/sites";
 
 export type SearchPage = { href: string; label: string };
@@ -8,6 +7,10 @@ export type SearchResult =
   | { kind: "site"; id: string; title: string; detail: string; href: string; iconUrl: string | null };
 
 export const SITE_RESULT_LIMIT = 8;
+
+function siteCategoryIds(site: Site): string[] {
+  return site.category_ids && site.category_ids.length > 0 ? site.category_ids : [site.category_id];
+}
 
 export function normalizeQuery(query: string) {
   return query.trim().toLowerCase();
@@ -56,31 +59,38 @@ export function searchPages(pages: SearchPage[], query: string): SearchResult[] 
 }
 
 /**
- * Websites from every category matching the query. Better matches come first; within the same match
- * quality, favorites come before other sites, then Navigator order. An empty query lists favorites
- * in their Navigator order.
+ * Websites from every category matching the query (including multi-group assignments).
+ * Better matches come first, then Navigator order. An empty query returns no sites so
+ * the panel starts cleanly with Pages until the user types a keyword.
  */
 export function searchSites(sites: Site[], categories: Category[], query: string, limit = SITE_RESULT_LIMIT): SearchResult[] {
   const keyword = normalizeQuery(query);
+  if (!keyword) return [];
   const categoryName = new Map(categories.map((category) => [category.id, category.name]));
   const openable = sites.filter((site) => isOpenableUrl(site.url));
-  const ranked = keyword
-    ? openable
-      .map((site) => ({ site, score: matchScore(keyword, site.name, [site.description, site.url, categoryName.get(site.category_id) ?? ""]) }))
-      .filter((entry): entry is typeof entry & { score: number } => entry.score !== null)
-      .sort((a, b) => a.score - b.score
-        || Number(b.site.is_favorite) - Number(a.site.is_favorite)
-        || a.site.sort_order - b.site.sort_order
-        || a.site.name.localeCompare(b.site.name))
-      .map(({ site }) => site)
-    : visibleSites(openable, categories, "favorites", "");
-  return ranked.slice(0, limit).map((site) => {
-    const category = categoryName.get(site.category_id);
+  const ranked = openable
+    .map((site) => {
+      const names = siteCategoryIds(site)
+        .map((id) => categoryName.get(id))
+        .filter((name): name is string => Boolean(name));
+      return {
+        site,
+        names,
+        score: matchScore(keyword, site.name, [site.description, site.url, ...names]),
+      };
+    })
+    .filter((entry): entry is typeof entry & { score: number } => entry.score !== null)
+    .sort((a, b) => a.score - b.score
+      || a.site.sort_order - b.site.sort_order
+      || a.site.name.localeCompare(b.site.name));
+
+  return ranked.slice(0, limit).map(({ site, names }) => {
+    const label = names.join(" · ");
     return {
       kind: "site",
       id: `site:${site.id}`,
       title: site.name,
-      detail: category ? `${siteHost(site.url)} · ${category}` : siteHost(site.url),
+      detail: label ? `${siteHost(site.url)} · ${label}` : siteHost(site.url),
       href: site.url,
       iconUrl: site.icon_url,
     };

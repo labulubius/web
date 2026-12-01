@@ -16,14 +16,14 @@ import {
   SortableContext,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { Compass, Plus, Star } from "lucide-react";
+import { Compass, Plus } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OwnerGate } from "../owner-access";
 import { useSiteAuth } from "../site-auth";
 import { type Dialog, NavDialog } from "./nav-dialogs";
 import { SiteCard, SortableCategoryRow } from "./nav-items";
 import { visibleSites } from "./site-filter";
-import type { Category, Site } from "./sites";
+import { siteCategoryIds, type Category, type Site } from "./sites";
 
 const restrictToViewport: Modifier = ({ draggingNodeRect, transform, windowRect }) => {
   if (!draggingNodeRect || !windowRect) return transform;
@@ -48,7 +48,8 @@ function NavWorkspace() {
   const { supabase, isAdmin } = useSiteAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
-  const [categoryId, setCategoryId] = useState("favorites");
+  const [supportsMultiCategories, setSupportsMultiCategories] = useState(false);
+  const [categoryId, setCategoryId] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [editingSite, setEditingSite] = useState<Site | null>(null);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -68,9 +69,10 @@ function NavWorkspace() {
   );
 
   const loadDirectory = useCallback(async () => {
-    const [categoryResult, siteResult] = await Promise.all([
+    const [categoryResult, siteResult, linkResult] = await Promise.all([
       supabase.from("navigator_categories").select("*").order("sort_order").order("name"),
       supabase.from("navigator_sites").select("*").order("sort_order").order("name"),
+      supabase.from("navigator_site_categories").select("site_id, category_id, sort_order").order("sort_order"),
     ]);
 
     const error = categoryResult.error ?? siteResult.error;
@@ -78,6 +80,7 @@ function NavWorkspace() {
       setMessage(error.message.includes("navigator_") ? "Nav database has not been initialized yet." : error.message);
     } else {
       const availableCategories = (categoryResult.data ?? []) as Category[];
+      const fallbackCategoryId = availableCategories[0]?.id ?? "";
       setCategories(availableCategories);
       if (!hasLoadedCategories.current) {
         hasLoadedCategories.current = true;
@@ -87,11 +90,31 @@ function NavWorkspace() {
         } catch {
           // Browser storage may be disabled.
         }
-        setCategoryId(savedCategory && availableCategories.some((category) => category.id === savedCategory) ? savedCategory : "favorites");
+        setCategoryId(savedCategory && availableCategories.some((category) => category.id === savedCategory) ? savedCategory : fallbackCategoryId);
       } else {
-        setCategoryId((current) => current === "favorites" || availableCategories.some((category) => category.id === current) ? current : "favorites");
+        setCategoryId((current) => availableCategories.some((category) => category.id === current) ? current : fallbackCategoryId);
       }
-      setSites((siteResult.data ?? []).map((site) => ({ ...site, is_favorite: site.is_favorite === true })) as Site[]);
+      const linksBySite = new Map<string, { category_id: string; sort_order: number }[]>();
+      const multiReady = !linkResult.error;
+      setSupportsMultiCategories(multiReady);
+      if (multiReady && Array.isArray(linkResult.data)) {
+        for (const row of linkResult.data as { site_id: string; category_id: string; sort_order: number }[]) {
+          const list = linksBySite.get(row.site_id) ?? [];
+          list.push(row);
+          linksBySite.set(row.site_id, list);
+        }
+      }
+      setSites((siteResult.data ?? []).map((rawSite) => {
+        const base = { ...rawSite, is_favorite: rawSite.is_favorite === true } as Site;
+        const links = linksBySite.get(base.id);
+        if (links && links.length > 0) {
+          const category_ids = [...new Set(links.map((l) => l.category_id))];
+          const category_sort_orders: Record<string, number> = {};
+          for (const l of links) category_sort_orders[l.category_id] = l.sort_order;
+          return { ...base, category_ids, category_sort_orders };
+        }
+        return { ...base, category_ids: [base.category_id], category_sort_orders: { [base.category_id]: base.sort_order } };
+      }));
       setMessage("");
     }
     setLoading(false);
@@ -114,7 +137,6 @@ function NavWorkspace() {
   const filteredSites = useMemo(() => visibleSites(sites, categories, categoryId, ""), [categories, categoryId, sites]);
 
   const canReorderSites = isAdmin;
-  const supportsFavoriteOrder = sites.some((site) => site.favorite_sort_order !== undefined);
 
   function closeDialog() {
     setDialog(null);
@@ -147,14 +169,28 @@ function NavWorkspace() {
     setMessage("");
     const form = new FormData(event.currentTarget);
     const iconSourceUrl = String(form.get("icon_url") ?? "").trim() || null;
+    const selectedCategoryIds = [...new Set(form.getAll("category_ids").map((value) => String(value)).filter(Boolean))];
+    if (selectedCategoryIds.length === 0) {
+      setSaving(false);
+      setMessage("Select at least one group.");
+      return;
+    }
+    if (selectedCategoryIds.length > 1 && !supportsMultiCategories) {
+      setSaving(false);
+      setMessage("Please run the multi-group SQL migration in Supabase first to assign multiple groups.");
+      return;
+    }
+    const primaryCategoryId = editingSite && selectedCategoryIds.includes(editingSite.category_id)
+      ? editingSite.category_id
+      : selectedCategoryIds[0];
     const values = {
       name: String(form.get("name") ?? "").trim(),
       url: String(form.get("url") ?? "").trim(),
       description: String(form.get("description") ?? "").trim(),
-      category_id: String(form.get("category_id") ?? ""),
+      category_id: primaryCategoryId,
     };
-    const categorySiteCount = sites.filter((site) => site.category_id === values.category_id).length;
-    const siteValues = editingSite && editingSite.category_id !== values.category_id
+    const categorySiteCount = sites.filter((site) => siteCategoryIds(site).includes(primaryCategoryId)).length;
+    const siteValues = editingSite && editingSite.category_id !== primaryCategoryId
       ? { ...values, sort_order: categorySiteCount }
       : values;
     const result = editingSite
@@ -167,6 +203,32 @@ function NavWorkspace() {
     }
 
     const siteId = editingSite?.id ?? result.data?.id;
+    if (siteId && supportsMultiCategories) {
+      const existingIds = editingSite ? siteCategoryIds(editingSite) : [];
+      const toAdd = selectedCategoryIds.filter((id) => !existingIds.includes(id));
+      const toRemove = existingIds.filter((id) => !selectedCategoryIds.includes(id));
+      if (toAdd.length > 0) {
+        const rows = toAdd.map((catId) => ({
+          site_id: siteId,
+          category_id: catId,
+          sort_order: sites.filter((site) => siteCategoryIds(site).includes(catId)).length,
+        }));
+        const addRes = await supabase.from("navigator_site_categories").upsert(rows, { onConflict: "site_id,category_id" });
+        if (addRes.error) {
+          setSaving(false);
+          setMessage(addRes.error.message);
+          return;
+        }
+      }
+      if (toRemove.length > 0) {
+        const delRes = await supabase.from("navigator_site_categories").delete().eq("site_id", siteId).in("category_id", toRemove);
+        if (delRes.error) {
+          setSaving(false);
+          setMessage(delRes.error.message);
+          return;
+        }
+      }
+    }
     try {
       if (!siteId) throw new Error("The saved website ID was not returned.");
       await requestIconImport("POST", siteId, iconSourceUrl);
@@ -208,33 +270,28 @@ function NavWorkspace() {
     }
   }
 
-  async function toggleFavorite(site: Site) {
-    const nextValue = !site.is_favorite;
-    const favoriteSortOrder = nextValue
-      ? Math.max(-1, ...sites.filter((item) => item.is_favorite).map((item) => item.favorite_sort_order ?? item.sort_order)) + 1
-      : null;
-    const optimisticValues = supportsFavoriteOrder
-      ? { is_favorite: nextValue, favorite_sort_order: favoriteSortOrder }
-      : { is_favorite: nextValue };
-    const databaseValues = supportsFavoriteOrder
-      ? optimisticValues
-      : { is_favorite: nextValue };
-    setSites((current) => current.map((item) => item.id === site.id ? { ...item, ...optimisticValues } : item));
-    const { error } = await supabase.from("navigator_sites").update(databaseValues).eq("id", site.id);
-    if (error) {
-      setMessage(`Could not update favorite: ${error.message}`);
-      setSites((current) => current.map((item) => item.id === site.id ? { ...item, is_favorite: site.is_favorite, favorite_sort_order: site.favorite_sort_order } : item));
-    }
-  }
 
   async function deleteCategory(category: Category) {
-    const siteCount = sites.filter((site) => site.category_id === category.id).length;
-    const siteLabel = siteCount === 1 ? "website" : "websites";
-    if (!window.confirm(`Delete the “${category.name}” group and its ${siteCount} ${siteLabel}? This cannot be undone.`)) return;
+    const exclusiveSites = sites.filter((site) => {
+      const ids = siteCategoryIds(site);
+      return ids.length === 1 && ids[0] === category.id;
+    });
+    const sharedPrimarySites = sites.filter((site) => {
+      const ids = siteCategoryIds(site);
+      return site.category_id === category.id && ids.length > 1;
+    });
+    const siteLabel = exclusiveSites.length === 1 ? "website" : "websites";
+    if (!window.confirm(`Delete the “${category.name}” group and its ${exclusiveSites.length} exclusive ${siteLabel}? Websites in other groups will be kept.`)) return;
 
-    const categorySites = sites.filter((site) => site.category_id === category.id);
     try {
-      for (const site of categorySites) await requestIconImport("DELETE", site.id);
+      for (const site of sharedPrimarySites) {
+        const nextPrimary = siteCategoryIds(site).find((id) => id !== category.id);
+        if (nextPrimary) {
+          const { error: moveError } = await supabase.from("navigator_sites").update({ category_id: nextPrimary }).eq("id", site.id);
+          if (moveError) throw new Error(moveError.message);
+        }
+      }
+      for (const site of exclusiveSites) await requestIconImport("DELETE", site.id);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not delete all group websites and icons.");
       await loadDirectory();
@@ -244,7 +301,9 @@ function NavWorkspace() {
     const { error } = await supabase.from("navigator_categories").delete().eq("id", category.id);
     if (error) setMessage(`Could not delete the group: ${error.message}`);
     else {
-      if (categoryId === category.id) setCategoryId("favorites");
+      if (categoryId === category.id) {
+        setCategoryId(categories.find((item) => item.id !== category.id)?.id ?? "");
+      }
       await loadDirectory();
     }
   }
@@ -274,14 +333,24 @@ function NavWorkspace() {
     const targetIndex = filteredSites.findIndex((site) => site.id === event.over?.id);
     if (sourceIndex < 0 || targetIndex < 0) return;
 
-    const orderField = categoryId === "favorites" && supportsFavoriteOrder ? "favorite_sort_order" : "sort_order";
-    const withOrder = arrayMove(filteredSites, sourceIndex, targetIndex)
-      .map((site, index) => ({ ...site, [orderField]: index }));
-    const orderById = new Map(withOrder.map((site, index) => [site.id, index]));
+    const reordered = arrayMove(filteredSites, sourceIndex, targetIndex);
+    const orderById = new Map(reordered.map((site, index) => [site.id, index]));
 
-    setSites((current) => current.map((site) => orderById.has(site.id) ? { ...site, [orderField]: orderById.get(site.id)! } : site));
+    setSites((current) => current.map((site) => {
+      if (!orderById.has(site.id)) return site;
+      const nextOrder = orderById.get(site.id)!;
+      return {
+        ...site,
+        ...(site.category_id === categoryId ? { sort_order: nextOrder } : {}),
+        category_sort_orders: { ...(site.category_sort_orders ?? {}), [categoryId]: nextOrder },
+      };
+    }));
     const results = await Promise.all(
-      withOrder.map((site) => supabase.from("navigator_sites").update({ [orderField]: site[orderField] }).eq("id", site.id)),
+      reordered.map((site, index) =>
+        supportsMultiCategories
+          ? supabase.from("navigator_site_categories").upsert({ site_id: site.id, category_id: categoryId, sort_order: index }, { onConflict: "site_id,category_id" })
+          : supabase.from("navigator_sites").update({ sort_order: index }).eq("id", site.id)
+      ),
     );
     const error = results.find((result) => result.error)?.error;
     if (error) {
@@ -304,11 +373,6 @@ function NavWorkspace() {
           <button type="button" disabled={!isAdmin} onClick={() => { setEditingCategory(null); setDialog("category"); }} aria-label="Add group" title="Add group"><Plus size={14} /></button>
         </div>
         <nav aria-label="Website categories">
-          <div className="category-row">
-            <button className={categoryId === "favorites" ? "active" : ""} onClick={() => setCategoryId("favorites")} type="button">
-              <Star size={16} fill={categoryId === "favorites" ? "currentColor" : "none"} /><span>Favorites</span>
-            </button>
-          </div>
           <DndContext sensors={categorySensors} collisionDetection={closestCenter} onDragEnd={(event) => void handleCategoryDragEnd(event)}>
             <SortableContext items={categories.map((category) => category.id)} strategy={verticalListSortingStrategy}>
               {categories.map((category) => (
@@ -329,7 +393,7 @@ function NavWorkspace() {
 
       <section className="directory-content">
         <header className="directory-header">
-          <div><h1>{categoryId === "favorites" ? "Favorites" : categories.find((item) => item.id === categoryId)?.name}</h1><p>{filteredSites.length} items</p></div>
+          <div><h1>{categories.find((item) => item.id === categoryId)?.name ?? "Nav"}</h1><p>{filteredSites.length} items</p></div>
           <div className="directory-tools">
             <button className="directory-action primary" type="button" onClick={openNewSite} disabled={!isAdmin || categories.length === 0} title={categories.length === 0 ? "Create a group first" : "Add website"}><Plus size={15} /> Website</button>
           </div>
@@ -366,12 +430,11 @@ function NavWorkspace() {
                   <SiteCard
                     key={site.id}
                     site={site}
-                    category={categories.find((item) => item.id === site.category_id)}
+                    categoryLabel={siteCategoryIds(site).map((id) => categories.find((item) => item.id === id)?.name).filter(Boolean).join(" · ")}
                     isAdmin={isAdmin}
                     canReorder={canReorderSites}
                     onEdit={() => { setEditingSite(site); setMessage(""); setDialog("site"); }}
                     onDelete={() => void deleteSite(site)}
-                    onFavorite={() => void toggleFavorite(site)}
                   />
                 ))}
               </div>

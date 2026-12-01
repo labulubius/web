@@ -47,8 +47,9 @@ test("uncategorized task descriptions and dates survive create, update and reloa
   assert.equal(data.tasks[0].startDate, range.startDate);
   assert.deepEqual(await api.loadTaskData(), data);
   data = await api.createTask({ title: "No optional fields" });
-  assert.equal(data.tasks[0].description, "");
-  assert.equal(data.tasks[0].startDate, null);
+  assert.equal(data.tasks.at(-1).title, "No optional fields");
+  assert.equal(data.tasks.at(-1).description, "");
+  assert.equal(data.tasks.at(-1).startDate, null);
 });
 
 test("start and due dates persist independently through create and update", async (t) => {
@@ -71,8 +72,9 @@ test("start and due dates persist independently through create and update", asyn
   assert.equal(data.tasks[0].startDate, null);
   assert.equal(data.tasks[0].endDate, "2026-11-06");
   data = await api.createTask({ title: "Started", startDate: "2026-11-02" });
-  assert.equal(data.tasks[0].startDate, "2026-11-02");
-  assert.equal(data.tasks[0].endDate, null);
+  assert.equal(data.tasks.at(-1).title, "Started");
+  assert.equal(data.tasks.at(-1).startDate, "2026-11-02");
+  assert.equal(data.tasks.at(-1).endDate, null);
   assert.deepEqual(await api.loadTaskData(), data);
 });
 
@@ -195,6 +197,7 @@ test("base and Important orders persist independently", async (t) => {
   let data = await api.createTask({ title: "First", isImportant: true });
   data = await api.createTask({ title: "Second", isImportant: true });
   data = await api.createTask({ title: "Third" });
+  assert.deepEqual(data.tasks.map((task) => task.title), ["First", "Second", "Third"]);
   const byTitle = new Map(data.tasks.map((task) => [task.title, task.id]));
   const baseIds = [byTitle.get("First"), byTitle.get("Third"), byTitle.get("Second")];
   data = await api.reorderStoredTasks({ mode: "base", taskIds: baseIds });

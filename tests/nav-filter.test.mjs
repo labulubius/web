@@ -42,3 +42,13 @@ test("filtering never mutates the stored list", () => {
   visibleSites(sites, categories, "dev", "");
   assert.deepEqual(names(sites), ["b", "a"]);
 });
+
+test("a site assigned to multiple groups appears in each group with independent order", () => {
+  const sites = [
+    site("shared", "dev", { category_ids: ["dev", "read"], category_sort_orders: { dev: 2, read: 0 } }),
+    site("dev-only", "dev", { category_ids: ["dev"], category_sort_orders: { dev: 1 } }),
+    site("read-only", "read", { category_ids: ["read"], category_sort_orders: { read: 1 } }),
+  ];
+  assert.deepEqual(names(visibleSites(sites, categories, "dev", "")), ["dev-only", "shared"]);
+  assert.deepEqual(names(visibleSites(sites, categories, "read", "")), ["shared", "read-only"]);
+});
