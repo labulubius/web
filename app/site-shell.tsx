@@ -9,6 +9,14 @@ import { AccountControl } from "./site-auth";
 type ThemeMode = "light" | "dark" | "system";
 
 const subscribeToHydration = () => () => {};
+const subscribeToOnline = (callback: () => void) => {
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
+};
 
 function readSidebarCollapsed(page: string): boolean {
   if (typeof window === "undefined") return false;
@@ -51,6 +59,7 @@ export function SiteShell({
     return storedMode === "light" || storedMode === "dark" ? storedMode : "system";
   });
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+  const online = useSyncExternalStore(subscribeToOnline, () => navigator.onLine, () => true);
   const displayedThemeMode = hydrated ? themeMode : "system";
   const displayedSidebarCollapsed = hydrated ? sidebarCollapsed : false;
 
@@ -144,7 +153,7 @@ export function SiteShell({
           {children}
         </div>
         <footer className="status-bar">
-          <span><span className="status-indicator" /> Ready</span>
+          <span><span className={online ? "status-indicator" : "status-indicator offline"} /> {online ? "Ready" : "Offline"}</span>
           <span>Labulubius Workspace</span>
         </footer>
       </main>

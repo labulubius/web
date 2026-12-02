@@ -174,9 +174,10 @@ html[data-theme="dark"] .plasma-desktop {
 .theme-control:active { background: color-mix(in srgb, var(--accent) 33%, var(--button)); }
 
 .application-view { background: var(--view); flex: 1; min-height: 0; overflow: auto; }
-.status-bar { align-items: center; background: var(--window); border-top: 1px solid var(--separator); color: var(--text-muted); display: flex; font-size: 10px; height: 24px; justify-content: space-between; padding: 0 9px; }
+.status-bar { align-items: center; background: var(--window); border-top: 1px solid var(--separator); color: var(--text-muted); display: flex; font-size: 11px; height: 24px; justify-content: space-between; padding: 0 9px; }
 .status-bar > span:first-child { align-items: center; display: flex; gap: 6px; }
 .status-indicator { background: var(--positive); border-radius: 50%; display: inline-block; height: 7px; width: 7px; }
+.status-indicator.offline { background: var(--neutral); }
 
 .plasma-panel {
   align-items: center;
@@ -267,7 +268,7 @@ html[data-theme="dark"] .plasma-desktop {
 .breeze-dialog label small { color: var(--text-muted); }
 .breeze-dialog input, .breeze-dialog select, .breeze-dialog textarea { background: var(--view); border: 1px solid var(--frame); border-radius: 3px; color: var(--text); font: inherit; font-size: 12px; min-height: 31px; padding: 6px 8px; resize: vertical; width: 100%; }
 .breeze-dialog input:focus, .breeze-dialog select:focus, .breeze-dialog textarea:focus { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); outline: 0; }
-.form-error { background: color-mix(in srgb, var(--negative) 10%, var(--view)); border: 1px solid color-mix(in srgb, var(--negative) 55%, var(--separator)); border-radius: 3px; color: var(--text); font-size: 10px; margin: 0; padding: 7px 8px; }
+.form-error { background: color-mix(in srgb, var(--negative) 10%, var(--view)); border: 1px solid color-mix(in srgb, var(--negative) 55%, var(--separator)); border-radius: 3px; color: var(--text); font-size: 11.5px; margin: 0; padding: 7px 8px; }
 .breeze-dialog form > footer { border-top: 1px solid var(--separator); display: flex; gap: 7px; justify-content: flex-end; margin: 3px -16px -16px; padding: 10px 16px; }
 .breeze-dialog form > footer button { background: var(--button); border: 1px solid var(--frame); border-radius: 4px; color: var(--text); font-size: 11px; min-width: 72px; padding: 6px 11px; }
 .breeze-dialog form > footer button:hover { border-color: var(--accent); }

@@ -25,6 +25,22 @@ type OwnerSearchState = {
   loadedAt: number;
 };
 
+function highlightMatch(text: string, query: string) {
+  const keyword = query.trim();
+  if (!keyword) return text;
+  const lower = text.toLowerCase();
+  const needle = keyword.toLowerCase();
+  const idx = lower.indexOf(needle);
+  if (idx < 0) return text;
+  return (
+    <>
+      {text.slice(0, idx)}
+      <mark className="global-search-mark">{text.slice(idx, idx + keyword.length)}</mark>
+      {text.slice(idx + keyword.length)}
+    </>
+  );
+}
+
 function isTypingTarget(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
@@ -260,7 +276,7 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => activate(result)}
       >
-        <span className="global-search-icon" aria-hidden="true">
+        <span className={`global-search-icon${result.kind === "task" && result.isImportant ? " important" : ""}`} aria-hidden="true">
           {result.kind === "page" ? (
             PageIcon ? <PageIcon size={16} /> : <Globe2 size={16} />
           ) : result.kind === "task" ? (
@@ -277,8 +293,8 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
           )}
         </span>
         <span className="global-search-copy">
-          <strong>{result.title}</strong>
-          <small>{result.detail}</small>
+          <strong>{highlightMatch(result.title, query)}</strong>
+          <small>{highlightMatch(result.detail, query)}</small>
         </span>
         {result.kind === "site" && <ExternalLink className="global-search-external" size={14} aria-hidden="true" />}
       </div>
