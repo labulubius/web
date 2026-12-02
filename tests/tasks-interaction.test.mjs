@@ -220,13 +220,15 @@ for (const selectedProject of [{ id: "project-1", name: "Course" }, null]) {
   }
 }
 
-test("quick add ignores blank titles without opening a dialog", async () => {
+test("blank quick add opens the full new-task dialog for the selected project", async () => {
   const quickAdd = component.body.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === "quickAdd");
-  const unexpected = () => assert.fail("Blank title must not submit, reset, or open a dialog");
+  const dialogs = [];
+  const unexpected = () => assert.fail("Blank title must not submit or reset");
   const handle = new Function("FormData", "selectedProject", "mutate", "setTaskDialog", `${compile(quickAdd)}; return quickAdd;`)(
-    class { get() { return "   "; } }, null, unexpected, unexpected,
+    class { get() { return "   "; } }, { id: "project-1", name: "Course" }, unexpected, (value) => dialogs.push(value),
   );
   await handle({ preventDefault() {}, currentTarget: { reset: unexpected } });
+  assert.deepEqual(dialogs, [{ defaults: { projectId: "project-1", projectIds: ["project-1"] } }]);
 });
 
 test("task rows show start and due dates independently", () => {

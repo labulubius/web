@@ -323,8 +323,11 @@ function TaskWorkspace() {
     event.preventDefault();
     const form = event.currentTarget;
     const title = String(new FormData(form).get("title") ?? "").trim();
-    if (!title) return;
     const activeProjectId = selectedProject?.id ?? null;
+    if (!title) {
+      setTaskDialog({ defaults: { projectId: activeProjectId, projectIds: activeProjectId ? [activeProjectId] : [] } });
+      return;
+    }
     const values = { title, projectId: activeProjectId, projectIds: activeProjectId ? [activeProjectId] : [] };
     const ok = await mutate("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
     if (ok) form.reset();
@@ -391,19 +394,20 @@ function TaskWorkspace() {
             <h1>{title}</h1>
             <p>{visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}</p>
           </div>
-          <div className="task-header-tools">
-            <button
-              className="task-header-action primary"
-              type="button"
-              disabled={saving}
-              onClick={() => setTaskDialog({ defaults: { projectId: selectedProject?.id ?? null, projectIds: selectedProject ? [selectedProject.id] : [] } })}
-              title="Add task"
-            >
+          <form className="task-header-tools task-quick-add" onSubmit={(event) => void quickAdd(event)}>
+            <label className="sr-only" htmlFor="quick-task-title">Quick add task</label>
+            <input
+              id="quick-task-title"
+              name="title"
+              maxLength={200}
+              placeholder={selectedProject ? `Quick add to ${selectedProject.name}…` : "Quick add task…"}
+              autoComplete="off"
+            />
+            <button className="task-header-action primary" type="submit" disabled={saving} title="Add task">
               <Plus size={15} /> Task
             </button>
-          </div>
+          </form>
         </header>
-        <form className="task-quick-add" onSubmit={(event) => void quickAdd(event)}><Plus size={17} /><label className="sr-only" htmlFor="quick-task-title">Quick add task</label><input id="quick-task-title" name="title" maxLength={200} placeholder={selectedProject ? `Add a task to ${selectedProject.name}…` : "Add a task…"} autoComplete="off" /><button type="submit" disabled={saving}>Add task</button></form>
         {error && <p className="task-error" role="alert">{error}</p>}
         <TaskList tasks={visibleTasks} empty={selectedProject ? "This project has no tasks." : "No tasks yet."} projects={data.projects} disabled={saving} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
       </main>
