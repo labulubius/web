@@ -97,7 +97,8 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
         cache: "no-store",
       });
       if (!response.ok) return null;
-      return (await response.json()) as TaskData;
+      const body = (await response.json()) as { data?: TaskData } & Partial<TaskData>;
+      return body.data ?? (Array.isArray(body.tasks) ? (body as TaskData) : null);
     })();
 
     const [navSettled, tasksSettled] = await Promise.allSettled([navPromise, tasksPromise]);

@@ -105,6 +105,7 @@ test("Ctrl+K and ⌘K open search anywhere; / only when not typing", () => {
 test("websites are requested and shown only for the site owner", () => {
   assert.match(component, /if \(!open \|\| authLoading \|\| !isAdmin\) return;/);
   assert.match(component, /isAdmin \? searchSites\(/);
+  assert.match(component, /body\.data/);
   assert.equal([...component.matchAll(/supabase\.from\(/g)].length, 3);
 });
 
