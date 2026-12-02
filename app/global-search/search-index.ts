@@ -5,7 +5,7 @@ export type SearchPage = { href: string; label: string };
 
 export type SearchResult =
   | { kind: "page"; id: string; title: string; detail: string; href: string }
-  | { kind: "task"; id: string; taskId: string; projectId: string | null; isImportant: boolean; title: string; detail: string; href: string }
+  | { kind: "task"; id: string; taskId: string; projectId: string | null; title: string; detail: string; href: string }
   | { kind: "site"; id: string; title: string; detail: string; href: string; iconUrl: string | null };
 
 export const SITE_RESULT_LIMIT = 8;
@@ -13,6 +13,13 @@ export const TASK_RESULT_LIMIT = 8;
 
 function siteCategoryIds(site: Site): string[] {
   return site.category_ids && site.category_ids.length > 0 ? site.category_ids : [site.category_id];
+}
+
+function taskProjectIds(task: PersonalTask): string[] {
+  if (Array.isArray(task.projectIds)) {
+    return [...new Set(task.projectIds.filter(Boolean))];
+  }
+  return task.projectId ? [task.projectId] : [];
 }
 
 export function normalizeQuery(query: string) {
@@ -62,8 +69,8 @@ export function searchPages(pages: SearchPage[], query: string): SearchResult[] 
 }
 
 /**
- * Personal tasks matching the query by title, description, project name, or dates.
- * Better matches come first, then Important tasks, then original list order.
+ * Personal tasks matching the query by title, description, project names, or dates.
+ * Better matches come first, then original list order.
  */
 export function searchTasks(
   tasks: PersonalTask[],
@@ -76,31 +83,32 @@ export function searchTasks(
   const projectNameById = new Map(projects.map((project) => [project.id, project.name]));
   const ranked = tasks
     .map((task, index) => {
-      const projectName = task.projectId ? (projectNameById.get(task.projectId) ?? "Project") : "Uncategorized";
-      const fields = [task.description, projectName, task.startDate ?? "", task.endDate ?? ""];
+      const ids = taskProjectIds(task);
+      const projectNames = ids
+        .map((id) => projectNameById.get(id))
+        .filter((name): name is string => Boolean(name));
+      const projectLabel = projectNames.length > 0 ? projectNames.join(" · ") : "Uncategorized";
+      const fields = [task.description, ...projectNames, projectLabel, task.startDate ?? "", task.endDate ?? ""];
       return {
         task,
         index,
-        projectName,
+        primaryProjectId: ids[0] ?? null,
+        projectLabel,
         score: matchScore(keyword, task.title, fields),
       };
     })
     .filter((entry): entry is typeof entry & { score: number } => entry.score !== null)
-    .sort((a, b) => a.score - b.score
-      || Number(b.task.isImportant) - Number(a.task.isImportant)
-      || a.index - b.index);
+    .sort((a, b) => a.score - b.score || a.index - b.index);
 
-  return ranked.slice(0, limit).map(({ task, projectName }) => {
-    const parts = [projectName];
-    if (task.isImportant) parts.push("Important");
+  return ranked.slice(0, limit).map(({ task, primaryProjectId, projectLabel }) => {
+    const parts = [projectLabel];
     if (task.endDate) parts.push(`Due ${task.endDate}`);
     else if (task.startDate) parts.push(`Starts ${task.startDate}`);
     return {
       kind: "task",
       id: `task:${task.id}`,
       taskId: task.id,
-      projectId: task.projectId,
-      isImportant: task.isImportant,
+      projectId: primaryProjectId,
       title: task.title,
       detail: parts.join(" · "),
       href: "/",

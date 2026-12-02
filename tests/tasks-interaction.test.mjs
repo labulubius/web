@@ -11,8 +11,12 @@ const list = parsed.statements.find((n) => ts.isFunctionDeclaration(n) && n.name
 const row = parsed.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === "SortableTaskRow");
 const dateLabel = parsed.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === "taskDateLabel");
 const compile = (node) => ts.transpileModule(node.getText(parsed), { compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "h" } }).outputText;
+const taskTypesSource = readFileSync("app/tasks/task-types.ts", "utf8");
+const taskTypesExports = {};
+new Function("exports", ts.transpileModule(taskTypesSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText)(taskTypesExports);
+const { taskProjectIds } = taskTypesExports;
 const archiveProjectId = "00000000-0000-4000-8000-000000000001";
-const task = { id: "task-1", title: "A long task title", projectId: null, isImportant: false, importantSortOrder: null };
+const task = { id: "task-1", title: "A long task title", projectId: null, projectIds: [], isImportant: false, importantSortOrder: null };
 
 for (const confirmed of [false, true]) {
   test(`deleting a task requires confirmation: ${confirmed}`, async () => {
@@ -41,14 +45,15 @@ test("failed deletion does not close the current dialog", async () => {
 
 const h = (tag, props, ...children) => ({ tag, props: props ?? {}, children: children.flat(Infinity).filter(Boolean) });
 function nodes(tree) { return tree && typeof tree === "object" ? [tree, ...tree.children.flatMap(nodes)] : []; }
-test("task body is inert and edit, delete, complete stay separate", () => {
+
+test("task body is inert and edit, delete, complete stay separate without Important star", () => {
   const calls = [];
   const dragStart = () => {};
-  const renderRow = new Function("h", "useSortable", "CSS", "Circle", "Star", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+  const renderRow = new Function("h", "useSortable", "CSS", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: { role: "button", tabIndex: 0 }, listeners: { onPointerDown: dragStart, onKeyDown: dragStart }, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
-    { Transform: { toString: () => undefined } }, "circle", "star", "pencil", "trash", (date) => date,
+    { Transform: { toString: () => undefined } }, "circle", "pencil", "trash", (date) => date,
   );
-  const tree = renderRow({ task, projectName: "Uncategorized", disabled: false, onOpen: () => calls.push(["edit", { task }]), onDelete: () => calls.push(["delete", task]), onComplete: () => calls.push(["complete", task]), onImportant: () => calls.push(["important", task]) });
+  const tree = renderRow({ task, projectName: "Uncategorized", disabled: false, onOpen: () => calls.push(["edit", { task }]), onDelete: () => calls.push(["delete", task]), onComplete: () => calls.push(["complete", task]) });
   const all = nodes(tree);
   const body = all.find((n) => n.props.className === "task-list-main");
   assert.equal(body.tag, "div");
@@ -61,35 +66,67 @@ test("task body is inert and edit, delete, complete stay separate", () => {
   assert.equal(body.props.tabIndex, 0);
   assert.equal(body.props["aria-label"], `Reorder ${task.title}`);
   assert.ok(!all.some((n) => n.props.className === "task-drag-handle"));
-  assert.doesNotMatch(source, /GripVertical|task-drag-handle/);
+  assert.doesNotMatch(source, /GripVertical|task-drag-handle|task-important/);
   let stopped = 0;
   const stopEvent = { stopPropagation() { stopped++; } };
   all.find((n) => n.props.className === "task-check").props.onPointerDown(stopEvent);
   all.find((n) => n.props.className === "task-list-actions").props.onPointerDown(stopEvent);
   assert.equal(stopped, 2, "task actions stop drag activation");
-  for (const action of ["Delete", "Edit", "Complete", "Add"]) all.find((n) => n.props["aria-label"]?.startsWith(`${action} ${task.title}`)).props.onClick();
-  assert.deepEqual(calls, [["delete", task], ["edit", { task }], ["complete", task], ["important", task]]);
-  const actionLabels = all.filter((n) => n.props.className?.includes?.("task-important") || ["Edit task", "Delete task"].includes(n.props.title)).map((n) => n.props.title);
-  assert.deepEqual(actionLabels, ["Add to Important", "Edit task", "Delete task"]);
+  for (const action of ["Delete", "Edit", "Complete"]) all.find((n) => n.props["aria-label"]?.startsWith(`${action} ${task.title}`)).props.onClick();
+  assert.deepEqual(calls, [["delete", task], ["edit", { task }], ["complete", task]]);
+  const actionLabels = all.filter((n) => ["Edit task", "Delete task"].includes(n.props.title)).map((n) => n.props.title);
+  assert.deepEqual(actionLabels, ["Edit task", "Delete task"]);
   assert.equal(all.find((n) => n.props.className === "task-check").props.disabled, false, "complete stays clickable while idle");
-  const busy = nodes(renderRow({ task, projectName: "Uncategorized", disabled: true, onOpen() {}, onComplete() {}, onImportant() {}, onDelete() {} }));
+  const busy = nodes(renderRow({ task, projectName: "Uncategorized", disabled: true, onOpen() {}, onComplete() {}, onDelete() {} }));
   assert.equal(busy.find((n) => n.props.className === "task-check").props.disabled, true, "complete is locked while a save is in flight");
-  const renderList = new Function("h", "CheckCircle2", `${compile(list)}; return TaskList;`)(h, "check");
+  const renderList = new Function("h", "CheckCircle2", "SortableContext", "SortableTaskRow", "verticalListSortingStrategy", "taskProjectIds", `${compile(list)}; return TaskList;`)(
+    h, "check", "sortable-context", "sortable-row", "vertical", taskProjectIds,
+  );
   assert.ok(nodes(renderList({ tasks: [], projects: [], empty: "Empty" })).some((n) => n.props.className === "task-empty"));
+  const multiList = nodes(renderList({
+    tasks: [{ ...task, projectId: "p1", projectIds: ["p1", "p2"] }],
+    projects: [{ id: "p1", name: "Course" }, { id: "p2", name: "Work" }],
+    empty: "Empty",
+    disabled: false,
+    listRef: { current: null },
+    onOpen() {},
+    onComplete() {},
+    onDelete() {},
+  }));
+  assert.equal(multiList.find((n) => n.tag === "sortable-row").props.projectName, "Course · Work");
 });
 
 const dialogSource = readFileSync("app/tasks/task-dialogs.tsx", "utf8");
 const dialogParsed = ts.createSourceFile("dialogs.tsx", dialogSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const multiNode = dialogParsed.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === "ProjectMultiSelect");
 const dialogNode = dialogParsed.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === "TaskDialog");
-const dialogCode = ts.transpileModule(dialogNode.getText(dialogParsed).replace("export function", "function"), {
+const compileDialog = (node) => ts.transpileModule(node.getText(dialogParsed).replace("export function", "function"), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "h" },
 }).outputText;
-const renderDialog = new Function("h", "useMemo", "useEffect", "useRef", "AccessibleDialog", "X", "FormData", `${dialogCode}; return TaskDialog;`)(
-  h, (fn) => fn(), () => {}, (current) => ({ current }), "dialog", "close", class { constructor(values) { this.values = values; } get(key) { return this.values[key] ?? null; } },
+
+class MockFormData {
+  constructor(values) { this.values = values; }
+  get(key) {
+    const val = this.values[key];
+    return Array.isArray(val) ? (val[0] ?? null) : (val ?? null);
+  }
+  getAll(key) {
+    const val = this.values[key];
+    if (Array.isArray(val)) return val;
+    return val ? [val] : [];
+  }
+}
+
+const renderDialog = new Function("h", "useMemo", "useEffect", "useRef", "useState", "AccessibleDialog", "ChevronDown", "X", "FormData", "taskProjectIds", `${compileDialog(multiNode)}; ${compileDialog(dialogNode)}; return TaskDialog;`)(
+  h, (fn) => fn(), () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}], "dialog", "chevron", "close", MockFormData, taskProjectIds,
+);
+
+const renderMultiSelect = (openState) => new Function("h", "useEffect", "useRef", "useState", "ChevronDown", `${compileDialog(multiNode)}; return ProjectMultiSelect;`)(
+  h, () => {}, (current) => ({ current }), () => [openState, () => {}], "chevron",
 );
 
 for (const editing of [false, true]) {
-  test(`${editing ? "edit" : "new"} uses the same description and uncategorized date fields`, async () => {
+  test(`${editing ? "edit" : "new"} uses the same description and multi-project fields`, async () => {
     const calls = [];
     const value = editing ? { task: { ...task, description: "Existing description", startDate: "2026-10-10", endDate: "2026-10-15" } } : {};
     const tree = renderDialog({ value, projects: [], busy: false, onClose() {}, onSave: async (draft) => calls.push(draft) });
@@ -101,9 +138,9 @@ for (const editing of [false, true]) {
     assert.equal(description.props.defaultValue, editing ? "Existing description" : "");
     assert.equal(all.filter((n) => n.props.type === "date").length, 2);
     const form = all.find((n) => n.tag === "form");
-    form.props.onSubmit({ preventDefault() {}, currentTarget: { title: "New title", description: "New description", projectId: "", startDate: "2026-10-10", endDate: "2026-10-15" } });
+    form.props.onSubmit({ preventDefault() {}, currentTarget: { title: "New title", description: "New description", projectIds: ["p1", "p2"], startDate: "2026-10-10", endDate: "2026-10-15" } });
     await Promise.resolve();
-    assert.deepEqual(calls, [{ title: "New title", description: "New description", projectId: null, startDate: "2026-10-10", endDate: "2026-10-15" }]);
+    assert.deepEqual(calls, [{ title: "New title", description: "New description", projectId: "p1", projectIds: ["p1", "p2"], startDate: "2026-10-10", endDate: "2026-10-15" }]);
   });
 }
 
@@ -112,9 +149,9 @@ test("task dialog saves a start date or due date without filling the other", asy
     const calls = [];
     const tree = renderDialog({ value: {}, projects: [], busy: false, onClose() {}, onSave: async (draft) => calls.push(draft) });
     const form = nodes(tree).find((node) => node.tag === "form");
-    form.props.onSubmit({ preventDefault() {}, currentTarget: { title: "Task", description: "", projectId: "", startDate, endDate } });
+    form.props.onSubmit({ preventDefault() {}, currentTarget: { title: "Task", description: "", projectIds: [], startDate, endDate } });
     await Promise.resolve();
-    assert.deepEqual(calls, [{ title: "Task", description: "", projectId: null, startDate: startDate || null, endDate: endDate || null }]);
+    assert.deepEqual(calls, [{ title: "Task", description: "", projectId: null, projectIds: [], startDate: startDate || null, endDate: endDate || null }]);
   }
 });
 
@@ -129,12 +166,12 @@ test("task dialog reports unsubmitted field changes without normalizing dates", 
   const drafts = [];
   const tree = renderDialog({ value: {}, projects: [], busy: false, onClose() {}, onSave() {}, onDraftChange: (draft) => drafts.push(draft) });
   const form = nodes(tree).find((node) => node.tag === "form");
-  const fields = { title: "Draft title", description: "Draft description", projectId: "project-1", startDate: "", endDate: "2026-11-04" };
+  const fields = { title: "Draft title", description: "Draft description", projectIds: ["project-1"], startDate: "", endDate: "2026-11-04" };
   form.props.onInput({ currentTarget: fields });
   form.props.onChange({ currentTarget: fields });
   assert.deepEqual(drafts, [
-    { title: "Draft title", description: "Draft description", projectId: "project-1", startDate: null, endDate: "2026-11-04" },
-    { title: "Draft title", description: "Draft description", projectId: "project-1", startDate: null, endDate: "2026-11-04" },
+    { title: "Draft title", description: "Draft description", projectId: "project-1", projectIds: ["project-1"], startDate: null, endDate: "2026-11-04" },
+    { title: "Draft title", description: "Draft description", projectId: "project-1", projectIds: ["project-1"], startDate: null, endDate: "2026-11-04" },
   ]);
 });
 
@@ -146,7 +183,7 @@ test("task dialog drafts stay in TaskWorkspace state while the dialog remounts",
 });
 
 test("a remounted task dialog prefers its in-memory draft over saved task values", () => {
-  const draft = { title: "Unsaved title", description: "Unsaved description", projectId: null, startDate: "2026-11-03", endDate: "2026-11-04" };
+  const draft = { title: "Unsaved title", description: "Unsaved description", projectId: null, projectIds: [], startDate: "2026-11-03", endDate: "2026-11-04" };
   const tree = renderDialog({ value: { task, draft }, projects: [], busy: false, onClose() {}, onSave() {} });
   const all = nodes(tree);
   assert.equal(all.find((node) => node.props.name === "title").props.defaultValue, draft.title);
@@ -157,25 +194,26 @@ test("a remounted task dialog prefers its in-memory draft over saved task values
 
 test("a remounted task dialog keeps a cleared start date empty", () => {
   const saved = { ...task, startDate: "2026-10-10", endDate: "2026-10-15" };
-  const draft = { title: "Task", description: "", projectId: null, startDate: null, endDate: "2026-11-04" };
+  const draft = { title: "Task", description: "", projectId: null, projectIds: [], startDate: null, endDate: "2026-11-04" };
   const tree = renderDialog({ value: { task: saved, draft }, projects: [], busy: false, onClose() {}, onSave() {} });
   const all = nodes(tree);
   assert.equal(all.find((node) => node.props.name === "startDate").props.defaultValue, "");
   assert.equal(all.find((node) => node.props.name === "endDate").props.defaultValue, "2026-11-04");
 });
 
-for (const view of ["important", "project"]) {
+for (const selectedProject of [{ id: "project-1", name: "Course" }, null]) {
   for (const success of [true, false]) {
-    test(`quick add saves directly without a dialog (${view}, success: ${success})`, async () => {
+    test(`quick add saves directly without a dialog (${selectedProject ? "project" : "none"}, success: ${success})`, async () => {
       const quickAdd = component.body.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === "quickAdd");
       const calls = []; const dialogs = [];
-      const handle = new Function("FormData", "view", "projectId", "mutate", "setTaskDialog", `${compile(quickAdd)}; return quickAdd;`)(
-        class { get() { return "  Report  "; } }, view, "project-1",
+      const handle = new Function("FormData", "selectedProject", "mutate", "setTaskDialog", `${compile(quickAdd)}; return quickAdd;`)(
+        class { get() { return "  Report  "; } }, selectedProject,
         async (...args) => { calls.push(args); return success; }, (value) => dialogs.push(value),
       );
       let reset = false;
       await handle({ preventDefault() {}, currentTarget: { reset() { reset = true; } } });
-      assert.deepEqual(calls, [["/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Report", projectId: view === "project" ? "project-1" : null, ...(view === "important" ? { isImportant: true } : {}) }) }]]);
+      const activeProjectId = selectedProject?.id ?? null;
+      assert.deepEqual(calls, [["/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Report", projectId: activeProjectId, projectIds: activeProjectId ? [activeProjectId] : [] }) }]]);
       assert.deepEqual(dialogs, []);
       assert.equal(reset, success);
     });
@@ -185,16 +223,16 @@ for (const view of ["important", "project"]) {
 test("quick add ignores blank titles without opening a dialog", async () => {
   const quickAdd = component.body.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === "quickAdd");
   const unexpected = () => assert.fail("Blank title must not submit, reset, or open a dialog");
-  const handle = new Function("FormData", "view", "projectId", "mutate", "setTaskDialog", `${compile(quickAdd)}; return quickAdd;`)(
-    class { get() { return "   "; } }, "important", null, unexpected, unexpected,
+  const handle = new Function("FormData", "selectedProject", "mutate", "setTaskDialog", `${compile(quickAdd)}; return quickAdd;`)(
+    class { get() { return "   "; } }, null, unexpected, unexpected,
   );
   await handle({ preventDefault() {}, currentTarget: { reset: unexpected } });
 });
 
 test("task rows show start and due dates independently", () => {
-  const renderRow = new Function("h", "useSortable", "CSS", "Circle", "Star", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+  const renderRow = new Function("h", "useSortable", "CSS", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: {}, listeners: {}, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
-    { Transform: { toString: () => undefined } }, "circle", "star", "pencil", "trash", (date) => date,
+    { Transform: { toString: () => undefined } }, "circle", "pencil", "trash", (date) => date,
   );
   for (const [startDate, endDate, expected] of [
     ["2026-10-10", "2026-10-15", "Starts 2026-10-10 · Due 2026-10-15"],
@@ -204,46 +242,45 @@ test("task rows show start and due dates independently", () => {
   ]) {
     const tree = renderRow({
       task: { ...task, startDate, endDate }, projectName: "Uncategorized",
-      disabled: false, onOpen() {}, onComplete() {}, onImportant() {}, onDelete() {},
+      disabled: false, onOpen() {}, onComplete() {}, onDelete() {},
     });
     assert.ok(nodes(tree).some((node) => node.tag === "span" && node.children.includes(expected)), expected);
   }
 });
 
-test("Archive remains an ordinary project without its former All tasks filter", () => {
-  assert.doesNotMatch(source, /<span>Archive<\/span>|ArchiveIcon/);
+test("Archive remains an ordinary project without Important or All tasks filters", () => {
+  assert.doesNotMatch(source, /<span>Archive<\/span>|ArchiveIcon|NAVIGATION_VIEWS|toggleImportant/);
   assert.match(source, /items=\{data\.projects\.map/);
   assert.match(source, /data\.projects\.map\(\(project\) => <SortableProjectRow/);
   assert.match(source, /value\.view === "archive" \? TASK_ARCHIVE_PROJECT_ID/);
-  assert.match(source, /setView\("important"\)/);
 });
 
-test("Archive is available in the task editor and another project can restore a task", () => {
+test("ProjectMultiSelect renders checkbox dropdown options including Archive and multi-selection", () => {
   const projects = [
     { id: "project-1", name: "Course" },
     { id: archiveProjectId, name: "Archive" },
   ];
-  const archived = { ...task, description: "", projectId: archiveProjectId, startDate: null, endDate: null };
-  const tree = renderDialog({ value: { task: archived }, projects, busy: false, onClose() {}, onSave() {} });
+  const toggled = [];
+  const tree = renderMultiSelect(true)({
+    projects,
+    selectedIds: [archiveProjectId, "project-1"],
+    disabled: false,
+    onToggle: (id) => toggled.push(id),
+  });
   const all = nodes(tree);
-  const select = all.find((node) => node.tag === "select" && node.props.name === "projectId");
-  assert.equal(select.props.defaultValue, archiveProjectId);
-  assert.ok(all.some((node) => node.tag === "option" && node.props.value === archiveProjectId && node.children.includes("Archive")));
-  assert.ok(all.some((node) => node.tag === "option" && node.props.value === "project-1" && node.children.includes("Course")));
+  const hiddenInputs = all.filter((node) => node.tag === "input" && node.props.type === "hidden" && node.props.name === "projectIds");
+  assert.deepEqual(hiddenInputs.map((node) => node.props.value), [archiveProjectId, "project-1"]);
+  const checkboxes = all.filter((node) => node.tag === "input" && node.props.type === "checkbox");
+  assert.equal(checkboxes.length, 2);
+  assert.equal(checkboxes.every((node) => node.props.checked), true);
+  let stopped = false;
+  checkboxes[0].props.onChange({ stopPropagation() { stopped = true; } });
+  assert.equal(stopped, true);
+  assert.deepEqual(toggled, ["project-1"]);
 });
 
-
-test("Important navigation includes starred tasks from every project", () => {
-  assert.match(source, /important: \{ label: "Important"/);
-  assert.match(source, /data\?\.tasks\.filter\(\(task\) => task\.isImportant\)/);
-  assert.match(source, /Starred tasks from every project\./);
-  assert.match(source, /view === "important" \? importantTasks/);
-});
-
-test("task list sorting separates base and Important persistence", () => {
-  assert.match(source, /mode: "important"/);
+test("task list sorting persists base order with rollback on failure", () => {
   assert.match(source, /mode: "base"/);
-  assert.match(source, /importantSortOrder: orderById\.get\(task\.id\)!/);
   assert.match(source, /if \(!ok\) setData\(before\)/);
   assert.match(source, /sortableKeyboardCoordinates/);
 });
@@ -260,28 +297,26 @@ test("task list dragging stays inside the visible list", () => {
   assert.match(source, /<ul ref=\{listRef\} className="task-list">/);
 });
 
-
-test("retired browser locations restore to active task views", () => {
+test("retired browser locations restore to the first project", () => {
   const read = parsed.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "readLocation");
   const storage = { value: null, getItem() { return JSON.stringify(this.value); } };
   const restore = new Function("window", "TASK_ARCHIVE_PROJECT_ID", "LOCATION_KEY", `${compile(read)}; return readLocation;`)({ localStorage: storage }, archiveProjectId, "site-tasks-location-v1");
   const projects = [{ id: archiveProjectId, name: "Archive" }, { id: "project-1", name: "Course" }];
-  for (const view of ["all", "inbox", "uncategorized"]) {
+  for (const view of ["all", "inbox", "uncategorized", "important", "gantt"]) {
     storage.value = { version: 1, view, projectId: null };
-    assert.deepEqual(restore(projects), { version: 2, view: "important", projectId: null });
+    assert.deepEqual(restore(projects), { version: 2, view: "project", projectId: archiveProjectId });
   }
-  storage.value = { version: 1, view: "gantt", projectId: null };
-  assert.deepEqual(restore(projects), { version: 2, view: "important", projectId: null });
   storage.value = { version: 1, view: "archive", projectId: null };
   assert.deepEqual(restore(projects), { version: 2, view: "project", projectId: archiveProjectId });
+  storage.value = { version: 2, view: "project", projectId: "project-1" };
+  assert.deepEqual(restore(projects), { version: 2, view: "project", projectId: "project-1" });
   storage.value = { version: 2, view: "project", projectId: "missing" };
-  assert.deepEqual(restore(projects), { version: 2, view: "important", projectId: null });
+  assert.deepEqual(restore(projects), { version: 2, view: "project", projectId: archiveProjectId });
 });
 
-test("home offers only Important and project task views", () => {
-  assert.match(source, /important: \{ label: "Important"/);
-  assert.doesNotMatch(source, /label: "All tasks"|label: "Gantt"|label: "Uncategorized"|<GanttView|task-range-form/);
-  assert.match(source, /useState<View>\("important"\)/);
+test("home aligns with Navigator projects without legacy view tabs", () => {
+  assert.match(source, /<h2>Projects<\/h2>/);
+  assert.doesNotMatch(source, /label: "All tasks"|label: "Gantt"|label: "Uncategorized"|label: "Important"|<GanttView|task-range-form/);
 });
 
 test("same-account auth rechecks keep the loaded task workspace mounted", () => {

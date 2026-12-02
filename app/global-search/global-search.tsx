@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ExternalLink, Globe2, type LucideIcon, Search, Star, X } from "lucide-react";
+import { CheckCircle2, ExternalLink, Globe2, type LucideIcon, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type CSSProperties, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AccessibleDialog } from "../accessible-dialog";
@@ -228,18 +228,17 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
     }
     if (result.kind === "task") {
       closeSearch();
-      const nextView = result.projectId ? "project" : "important";
       try {
         window.localStorage.setItem(
           "site-tasks-location-v1",
-          JSON.stringify({ version: 2, view: nextView, projectId: result.projectId }),
+          JSON.stringify({ version: 2, view: "project", projectId: result.projectId }),
         );
         setPendingTaskId(result.taskId);
       } catch {
         // Storage may be disabled.
       }
       window.dispatchEvent(new CustomEvent("labulubius:open-task", {
-        detail: { taskId: result.taskId, projectId: result.projectId, isImportant: result.isImportant },
+        detail: { taskId: result.taskId, projectId: result.projectId },
       }));
       router.push("/");
       return;
@@ -276,11 +275,11 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => activate(result)}
       >
-        <span className={`global-search-icon${result.kind === "task" && result.isImportant ? " important" : ""}`} aria-hidden="true">
+        <span className="global-search-icon" aria-hidden="true">
           {result.kind === "page" ? (
             PageIcon ? <PageIcon size={16} /> : <Globe2 size={16} />
           ) : result.kind === "task" ? (
-            result.isImportant ? <Star size={16} fill="currentColor" /> : <CheckCircle2 size={16} />
+            <CheckCircle2 size={16} />
           ) : (
             <>
               <Globe2 size={16} />

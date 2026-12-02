@@ -6,7 +6,7 @@ import { lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { reorderTaskProjects, reorderTasks } from "../tasks/project-order";
-import { TASK_ARCHIVE_PROJECT_ID, TASK_ARCHIVE_PROJECT_NAME, type PersonalTask, type TaskData, type TaskProject } from "../tasks/task-types";
+import { TASK_ARCHIVE_PROJECT_ID, TASK_ARCHIVE_PROJECT_NAME, taskProjectIds, type PersonalTask, type TaskData, type TaskProject } from "../tasks/task-types";
 
 const DATA_FILE = "tasks.json";
 const LOCK_FILE = ".tasks.lock";
@@ -36,7 +36,12 @@ function ensureArchiveProject(data: TaskData) {
     named.id = TASK_ARCHIVE_PROJECT_ID;
     named.name = TASK_ARCHIVE_PROJECT_NAME;
     named.updatedAt = new Date().toISOString();
-    data.tasks = data.tasks.map((task) => task.projectId === previousId ? { ...task, projectId: TASK_ARCHIVE_PROJECT_ID } : task);
+    data.tasks = data.tasks.map((task) => {
+      const ids = taskProjectIds(task);
+      if (!ids.includes(previousId)) return task;
+      const nextIds = [...new Set(ids.map((item) => item === previousId ? TASK_ARCHIVE_PROJECT_ID : item))];
+      return { ...task, projectId: nextIds[0] ?? null, projectIds: nextIds };
+    });
     return true;
   }
   data.projects.push(archiveProject());
@@ -92,8 +97,14 @@ function parseTask(value: unknown, legacyDescription = false, legacyImportant = 
       (isImportant && importantSortOrder === null) || (!isImportant && importantSortOrder !== null)) {
     throw new Error("Stored task data is invalid.");
   }
+  if (task.projectIds !== undefined && (!Array.isArray(task.projectIds) || task.projectIds.some((id) => typeof id !== "string" || !UUID.test(id)))) {
+    throw new Error("Stored task data is invalid.");
+  }
+  const normalizedProjectIds = task.projectIds !== undefined
+    ? [...new Set(task.projectIds as string[])]
+    : task.projectId ? [task.projectId as string] : [];
   return {
-    id: String(task.id), title: String(task.title), projectId: task.projectId as string | null, ...range,
+    id: String(task.id), title: String(task.title), projectId: normalizedProjectIds[0] ?? null, projectIds: normalizedProjectIds, ...range,
     description: legacyDescription ? "" : task.description as string,
     isImportant, importantSortOrder: importantSortOrder as number | null,
     createdAt: String(task.createdAt), updatedAt: String(task.updatedAt),
@@ -105,7 +116,7 @@ function migrateVersionTwoTask(value: unknown): PersonalTask {
   const range = storedRange(task);
   const project = task.projectId as string | null;
   return {
-    id: String(task.id), title: String(task.title), description: "", projectId: project,
+    id: String(task.id), title: String(task.title), description: "", projectId: project, projectIds: project ? [project] : [],
     startDate: range.startDate, endDate: range.endDate,
     isImportant: false, importantSortOrder: null,
     createdAt: String(task.createdAt), updatedAt: String(task.updatedAt),
@@ -123,7 +134,7 @@ function migrateLegacyTask(value: unknown): PersonalTask | null {
   const project = task.projectId as string | null;
   const date = task.date as string | null;
   return {
-    id: String(task.id), title: String(task.title), description: "", projectId: project,
+    id: String(task.id), title: String(task.title), description: "", projectId: project, projectIds: project ? [project] : [],
     startDate: date, endDate: date,
     isImportant: false, importantSortOrder: null,
     createdAt: String(task.createdAt), updatedAt: String(task.updatedAt),
@@ -142,7 +153,7 @@ function parseData(value: unknown): ReadResult {
   const projectIds = new Set(projects.map((project) => project.id));
   const importantOrders = tasks.filter((task) => task.isImportant).map((task) => task.importantSortOrder!);
   if (projectIds.size !== projects.length || new Set(tasks.map((task) => task.id)).size !== tasks.length ||
-      new Set(importantOrders).size !== importantOrders.length || tasks.some((task) => task.projectId && !projectIds.has(task.projectId))) {
+      new Set(importantOrders).size !== importantOrders.length || tasks.some((task) => taskProjectIds(task).some((id) => !projectIds.has(id)))) {
     throw new Error("Stored task data is invalid.");
   }
   const data: TaskData = { version: 6, tasks, projects };
@@ -256,6 +267,32 @@ function projectId(value: unknown, projects: TaskProject[]) {
   return value;
 }
 
+function projectIdsInput(value: unknown, projects: TaskProject[]) {
+  if (!Array.isArray(value)) throw new Error("Invalid project.");
+  const valid = new Set(projects.map((project) => project.id));
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== "string" || !UUID.test(item) || !valid.has(item)) throw new Error("Invalid project.");
+    if (!seen.has(item)) {
+      seen.add(item);
+      ids.push(item);
+    }
+  }
+  return ids;
+}
+
+function resolveProjectIds(input: Record<string, unknown>, projects: TaskProject[], fallback: string[]) {
+  if ("projectIds" in input && input.projectIds !== undefined) {
+    return projectIdsInput(input.projectIds, projects);
+  }
+  if ("projectId" in input) {
+    const single = projectId(input.projectId, projects);
+    return single ? [single] : [];
+  }
+  return fallback;
+}
+
 function optionalDate(value: unknown) {
   if (value === null || value === undefined || value === "") return null;
   if (!validDate(value)) throw new Error("Invalid task date.");
@@ -275,7 +312,8 @@ export async function createTask(input: unknown) {
   const root = await tasksRoot();
   return locked(root, async () => {
     const { data } = await readData(root);
-    const selectedProject = projectId(input.projectId, data.projects);
+    const selectedProjects = resolveProjectIds(input, data.projects, []);
+    const selectedProject = selectedProjects[0] ?? null;
     const range = taskRange(input.startDate, input.endDate);
     const now = new Date().toISOString();
     const isImportant = "isImportant" in input ? input.isImportant : false;
@@ -284,7 +322,7 @@ export async function createTask(input: unknown) {
       ? Math.max(-1, ...data.tasks.filter((task) => task.isImportant).map((task) => task.importantSortOrder ?? -1)) + 1
       : null;
     const task: PersonalTask = {
-      id: randomUUID(), title: text(input.title, "task title", 200), projectId: selectedProject,
+      id: randomUUID(), title: text(input.title, "task title", 200), projectId: selectedProject, projectIds: selectedProjects,
       description: "description" in input ? text(input.description, "task description", 300, true) : "",
       startDate: range.startDate, endDate: range.endDate, isImportant, importantSortOrder,
       createdAt: now, updatedAt: now,
@@ -303,7 +341,8 @@ export async function updateTask(id: string, input: unknown) {
     const index = data.tasks.findIndex((task) => task.id === id);
     if (index < 0) throw new Error("Task not found.");
     const current = data.tasks[index];
-    const selectedProject = "projectId" in input ? projectId(input.projectId, data.projects) : current.projectId;
+    const selectedProjects = resolveProjectIds(input, data.projects, taskProjectIds(current));
+    const selectedProject = selectedProjects[0] ?? null;
     const range = "startDate" in input || "endDate" in input
       ? taskRange("startDate" in input ? input.startDate : current.startDate, "endDate" in input ? input.endDate : current.endDate)
       : { startDate: current.startDate, endDate: current.endDate };
@@ -317,6 +356,7 @@ export async function updateTask(id: string, input: unknown) {
       title: "title" in input ? text(input.title, "task title", 200) : current.title,
       description: "description" in input ? text(input.description, "task description", 300, true) : current.description,
       projectId: selectedProject,
+      projectIds: selectedProjects,
       startDate: range.startDate,
       endDate: range.endDate,
       isImportant,
@@ -409,7 +449,12 @@ export async function deleteProject(id: string) {
     if (index < 0) throw new Error("Project not found.");
     data.projects.splice(index, 1);
     const now = new Date().toISOString();
-    data.tasks = data.tasks.map((task) => task.projectId === id ? { ...task, projectId: null, updatedAt: now } : task);
+    data.tasks = data.tasks.map((task) => {
+      const ids = taskProjectIds(task);
+      if (!ids.includes(id)) return task;
+      const nextIds = ids.filter((item) => item !== id);
+      return { ...task, projectId: nextIds[0] ?? null, projectIds: nextIds, updatedAt: now };
+    });
     await writeData(root, data);
     return data;
   });

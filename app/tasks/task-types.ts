@@ -13,6 +13,7 @@ export type PersonalTask = {
   title: string;
   description: string;
   projectId: string | null;
+  projectIds?: string[];
   startDate: string | null;
   endDate: string | null;
   isImportant: boolean;
@@ -27,12 +28,27 @@ export type TaskData = {
   projects: TaskProject[];
 };
 
-export type TaskDraft = Pick<PersonalTask, "title" | "description" | "projectId" | "startDate" | "endDate">;
+export type TaskDraft = Pick<PersonalTask, "title" | "description" | "projectId" | "projectIds" | "startDate" | "endDate">;
+
+export function taskProjectIds(task: { projectId: string | null; projectIds?: string[] }): string[] {
+  if (Array.isArray(task.projectIds)) {
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const id of task.projectIds) {
+      if (typeof id === "string" && id && !seen.has(id)) {
+        seen.add(id);
+        ids.push(id);
+      }
+    }
+    return ids;
+  }
+  return task.projectId ? [task.projectId] : [];
+}
 
 export function isArchiveProject(project: TaskProject) {
   return project.id === TASK_ARCHIVE_PROJECT_ID;
 }
 
 export function isArchivedTask(task: PersonalTask) {
-  return task.projectId === TASK_ARCHIVE_PROJECT_ID;
+  return taskProjectIds(task).includes(TASK_ARCHIVE_PROJECT_ID);
 }

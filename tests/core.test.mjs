@@ -37,7 +37,7 @@ test("personal tasks keep private atomic storage and owner-only APIs", async () 
   assert.match(server, /data\.tasks\.splice\(index, 1\)/);
   assert.doesNotMatch(manager, /task-message|setMessage|Task added to project|Task completed and removed|Permanently delete/);
   assert.doesNotMatch(styles, /\.task-message/);
-  assert.match(manager, /Delete project .*Its tasks will become Uncategorized and keep their dates/);
+  assert.match(manager, /Delete project .*become Uncategorized and keep their dates/);
   assert.match(manager, /site-tasks-location-v1/);
   assert.doesNotMatch(manager, /<span>Archive<\/span>|ArchiveIcon/);
   assert.match(server, /id === TASK_ARCHIVE_PROJECT_ID/);
@@ -58,7 +58,7 @@ test("personal tasks keep private atomic storage and owner-only APIs", async () 
   assert.match(server, /value\.version === 1/);
   assert.match(server, /value\.version === 2/);
   assert.match(server, /version: 5/);
-  assert.match(server, /projectId: null, updatedAt: now/);
+  assert.match(server, /projectId: nextIds\[0\] \?\? null, projectIds: nextIds, updatedAt: now/);
 });
 
 test("task projects reorder only with an exact opaque-ID set", () => {

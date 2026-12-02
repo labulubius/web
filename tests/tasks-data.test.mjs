@@ -245,3 +245,29 @@ test("a stale lock left by a crashed process is recovered", async (t) => {
   assert.equal(data.tasks.length, 1);
   assert.deepEqual((await readdir(api.root)).filter((name) => name.startsWith(".tasks")), []);
 });
+
+test("multiple projects persist on a task and deleting one keeps the remaining projects", async (t) => {
+  const api = await fixture(t);
+  let data = await api.createProject({ name: "Course" });
+  data = await api.createProject({ name: "Work" });
+  const courseId = data.projects.find(({ name }) => name === "Course").id;
+  const workId = data.projects.find(({ name }) => name === "Work").id;
+
+  data = await api.createTask({ title: "Shared report", projectIds: [courseId, workId, courseId] });
+  const id = data.tasks[0].id;
+  assert.deepEqual(data.tasks[0].projectIds, [courseId, workId]);
+  assert.equal(data.tasks[0].projectId, courseId);
+  assert.deepEqual(await api.loadTaskData(), data);
+
+  data = await api.updateTask(id, { projectIds: [workId, taskTypes.TASK_ARCHIVE_PROJECT_ID] });
+  assert.deepEqual(data.tasks[0].projectIds, [workId, taskTypes.TASK_ARCHIVE_PROJECT_ID]);
+  assert.equal(data.tasks[0].projectId, workId);
+  assert.equal(taskTypes.isArchivedTask(data.tasks[0]), true);
+
+  data = await api.deleteProject(workId);
+  assert.deepEqual(data.tasks[0].projectIds, [taskTypes.TASK_ARCHIVE_PROJECT_ID]);
+  assert.equal(data.tasks[0].projectId, taskTypes.TASK_ARCHIVE_PROJECT_ID);
+  assert.deepEqual(await api.loadTaskData(), data);
+
+  await assert.rejects(api.updateTask(id, { projectIds: ["not-a-uuid"] }), /Invalid project/);
+});

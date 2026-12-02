@@ -3,23 +3,18 @@
 import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, type Modifier, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CheckCircle2, Circle, Folder, Home, Pencil, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
-import { FormEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, Circle, Folder, Home, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { FormEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OwnerGate } from "../owner-access";
 import { useSiteAuth } from "../site-auth";
 import { shortDate } from "./task-calendar";
 import { ProjectDialog, TaskDialog, type TaskDialogValue } from "./task-dialogs";
 import { consumePendingTaskId } from "./task-navigation";
-import { TASK_ARCHIVE_PROJECT_ID, type PersonalTask, type TaskData, type TaskDraft, type TaskProject } from "./task-types";
+import { TASK_ARCHIVE_PROJECT_ID, taskProjectIds, type PersonalTask, type TaskData, type TaskDraft, type TaskProject } from "./task-types";
 
 const LOCATION_KEY = "site-tasks-location-v1";
-type View = "important" | "project";
-type StoredLocation = { version: 2; view: View; projectId: string | null };
-type TaskPatch = Partial<TaskDraft> & { isImportant?: boolean };
-
-const NAVIGATION_VIEWS = {
-  important: { label: "Important", icon: Star },
-} as const;
+type StoredLocation = { version: 2; view: "project"; projectId: string | null };
+type TaskPatch = Partial<TaskDraft>;
 
 function restrictTaskListDrag(list: HTMLUListElement | null, { active, draggingNodeRect, transform }: Parameters<Modifier>[0]) {
   if (!String(active?.id).startsWith("list:") || !draggingNodeRect || !list) return transform;
@@ -40,13 +35,12 @@ function taskDateLabel(task: PersonalTask) {
   return [start, due].filter(Boolean).join(" · ") || "Not scheduled";
 }
 
-function SortableTaskRow({ task, projectName, disabled, onOpen, onComplete, onImportant, onDelete }: {
+function SortableTaskRow({ task, projectName, disabled, onOpen, onComplete, onDelete }: {
   task: PersonalTask;
   projectName: string;
   disabled: boolean;
   onOpen: () => void;
   onComplete: () => void;
-  onImportant: () => void;
   onDelete: () => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: `list:${task.id}`, disabled });
@@ -57,14 +51,13 @@ function SortableTaskRow({ task, projectName, disabled, onOpen, onComplete, onIm
       <strong>{task.title}</strong><span>{projectName} · {taskDateLabel(task)}</span>
     </div>
     <span className="task-list-actions" onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart}>
-      <button className={task.isImportant ? "task-important active" : "task-important"} type="button" disabled={disabled} onClick={onImportant} aria-label={`${task.isImportant ? "Remove" : "Add"} ${task.title} ${task.isImportant ? "from" : "to"} Important`} title={task.isImportant ? "Remove from Important" : "Add to Important"}><Star size={14} fill={task.isImportant ? "currentColor" : "none"} /></button>
       <button type="button" disabled={disabled} onClick={onOpen} aria-label={`Edit ${task.title}`} title="Edit task"><Pencil size={14} /></button>
       <button type="button" disabled={disabled} onClick={onDelete} aria-label={`Delete ${task.title}`} title="Delete task"><Trash2 size={14} /></button>
     </span>
   </li>;
 }
 
-function TaskList({ tasks, empty, projects, disabled, listRef, onOpen, onComplete, onImportant, onDelete }: {
+function TaskList({ tasks, empty, projects, disabled, listRef, onOpen, onComplete, onDelete }: {
   tasks: PersonalTask[];
   empty: string;
   projects: TaskProject[];
@@ -72,22 +65,25 @@ function TaskList({ tasks, empty, projects, disabled, listRef, onOpen, onComplet
   listRef: RefObject<HTMLUListElement | null>;
   onOpen: (value: TaskDialogValue) => void;
   onComplete: (task: PersonalTask) => void;
-  onImportant: (task: PersonalTask) => void;
   onDelete: (task: PersonalTask) => void;
 }) {
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
   if (!tasks.length) return <div className="task-empty"><CheckCircle2 size={30} /><strong>Nothing here</strong><span>{empty}</span></div>;
   return <SortableContext items={tasks.map((task) => `list:${task.id}`)} strategy={verticalListSortingStrategy}>
-    <ul ref={listRef} className="task-list">{tasks.map((task) => <SortableTaskRow
-      key={task.id}
-      task={task}
-      projectName={task.projectId ? projectNames.get(task.projectId) ?? "Project" : "Uncategorized"}
-      disabled={disabled}
-      onOpen={() => onOpen({ task })}
-      onComplete={() => onComplete(task)}
-      onImportant={() => onImportant(task)}
-      onDelete={() => onDelete(task)}
-    />)}</ul>
+    <ul ref={listRef} className="task-list">{tasks.map((task) => {
+      const names = taskProjectIds(task)
+        .map((id) => projectNames.get(id))
+        .filter((name): name is string => Boolean(name));
+      return <SortableTaskRow
+        key={task.id}
+        task={task}
+        projectName={names.length > 0 ? names.join(" · ") : "Uncategorized"}
+        disabled={disabled}
+        onOpen={() => onOpen({ task })}
+        onComplete={() => onComplete(task)}
+        onDelete={() => onDelete(task)}
+      />;
+    })}</ul>
   </SortableContext>;
 }
 
@@ -119,7 +115,7 @@ function readLocation(projects: TaskProject[]): StoredLocation | null {
       return { version: 2, view: "project", projectId };
     }
     if (["all", "inbox", "uncategorized", "project", "archive", "important", "gantt"].includes(value.view ?? "")) {
-      return { version: 2, view: "important", projectId: null };
+      return { version: 2, view: "project", projectId: projects[0]?.id ?? null };
     }
     return null;
   } catch {
@@ -136,7 +132,6 @@ function TaskWorkspace() {
   const accountId = user?.id ?? null;
   const [data, setData] = useState<TaskData | null>(null);
   const [dataAccountId, setDataAccountId] = useState<string | null>(null);
-  const [view, setView] = useState<View>("important");
   const [projectId, setProjectId] = useState<string | null>(null);
   const [locationReady, setLocationReady] = useState(false);
   const [taskDialog, setTaskDialog] = useState<TaskDialogValue | null>(null);
@@ -186,7 +181,7 @@ function TaskWorkspace() {
         if (!locationRestored.current) {
           locationRestored.current = true;
           const saved = readLocation(next.projects);
-          if (saved) { setView(saved.view); setProjectId(saved.projectId); }
+          setProjectId(saved ? saved.projectId : (next.projects[0]?.id ?? null));
           setLocationReady(true);
         }
       }
@@ -219,21 +214,16 @@ function TaskWorkspace() {
 
   useEffect(() => {
     if (!locationReady) return;
-    try { window.localStorage.setItem(LOCATION_KEY, JSON.stringify({ version: 2, view, projectId } satisfies StoredLocation)); }
+    try { window.localStorage.setItem(LOCATION_KEY, JSON.stringify({ version: 2, view: "project", projectId } satisfies StoredLocation)); }
     catch { /* Task navigation still works when browser storage is unavailable. */ }
-  }, [locationReady, projectId, view]);
+  }, [locationReady, projectId]);
 
   const openTaskById = useCallback((taskId: string) => {
     if (!data) return false;
     const target = data.tasks.find((item) => item.id === taskId);
     if (!target) return false;
-    if (target.projectId && data.projects.some((project) => project.id === target.projectId)) {
-      setView("project");
-      setProjectId(target.projectId);
-    } else if (target.isImportant) {
-      setView("important");
-      setProjectId(null);
-    }
+    const validProjectId = taskProjectIds(target).find((id) => data.projects.some((project) => project.id === id)) ?? null;
+    if (validProjectId) setProjectId(validProjectId);
     setTaskDialog({ task: target });
     return true;
   }, [data]);
@@ -278,18 +268,6 @@ function TaskWorkspace() {
     return ok;
   }
 
-  async function toggleImportant(task: PersonalTask) {
-    if (!data) return;
-    const before = data;
-    const isImportant = !task.isImportant;
-    const importantSortOrder = isImportant
-      ? Math.max(-1, ...data.tasks.filter((item) => item.isImportant).map((item) => item.importantSortOrder ?? -1)) + 1
-      : null;
-    setData({ ...data, tasks: data.tasks.map((item) => item.id === task.id ? { ...item, isImportant, importantSortOrder } : item) });
-    const ok = await mutate(`/api/tasks/${task.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ isImportant }) });
-    if (!ok) setData(before);
-  }
-
   function closeTaskDialog() {
     setTaskDialog(null);
   }
@@ -300,7 +278,9 @@ function TaskWorkspace() {
     setTaskDialog((current) => {
       if (!current || current.draft &&
         current.draft.title === draft.title && current.draft.description === draft.description &&
-        current.draft.projectId === draft.projectId && current.draft.startDate === draft.startDate &&
+        current.draft.projectId === draft.projectId &&
+        JSON.stringify(current.draft.projectIds ?? []) === JSON.stringify(draft.projectIds ?? []) &&
+        current.draft.startDate === draft.startDate &&
         current.draft.endDate === draft.endDate) return current;
       return { ...current, draft };
     });
@@ -330,9 +310,13 @@ function TaskWorkspace() {
   }
 
   async function deleteProject(project: TaskProject) {
-    if (!window.confirm(`Delete project “${project.name}”? Its tasks will become Uncategorized and keep their dates. Tasks not marked Important will no longer appear in the sidebar.`)) return;
+    if (!window.confirm(`Delete project “${project.name}”? Tasks only in this project will become Uncategorized and keep their dates; tasks also in other projects will stay there.`)) return;
+    const remaining = data?.projects.filter((item) => item.id !== project.id) ?? [];
     const ok = await mutate(`/api/tasks/projects/${project.id}`, { method: "DELETE" });
-    if (ok) { setProjectDialog(null); if (projectId === project.id) { setProjectId(null); setView("important"); } }
+    if (ok) {
+      setProjectDialog(null);
+      if (projectId === project.id) setProjectId(remaining[0]?.id ?? null);
+    }
   }
 
   async function quickAdd(event: FormEvent<HTMLFormElement>) {
@@ -340,13 +324,16 @@ function TaskWorkspace() {
     const form = event.currentTarget;
     const title = String(new FormData(form).get("title") ?? "").trim();
     if (!title) return;
-    const selectedProject = view === "project" ? projectId : null;
-    const values = { title, projectId: selectedProject, ...(view === "important" ? { isImportant: true } : {}) };
+    const activeProjectId = selectedProject?.id ?? null;
+    const values = { title, projectId: activeProjectId, projectIds: activeProjectId ? [activeProjectId] : [] };
     const ok = await mutate("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
     if (ok) form.reset();
   }
 
-  function select(next: View, selectedProject: string | null = null) { setView(next); setProjectId(selectedProject); setError(""); }
+  function selectProject(selectedProjectId: string) {
+    setProjectId(selectedProjectId);
+    setError("");
+  }
 
   async function projectDragEnd(event: DragEndEvent) {
     if (!data || !event.over || event.active.id === event.over.id || saving) return;
@@ -360,16 +347,10 @@ function TaskWorkspace() {
     if (!ok) setData(before);
   }
 
-  const importantTasks = useMemo(() => {
-    const baseOrder = new Map((data?.tasks ?? []).map((task, index) => [task.id, index]));
-    return (data?.tasks.filter((task) => task.isImportant) ?? []).sort((a, b) =>
-      (a.importantSortOrder ?? Number.MAX_SAFE_INTEGER) - (b.importantSortOrder ?? Number.MAX_SAFE_INTEGER) ||
-      (baseOrder.get(a.id) ?? 0) - (baseOrder.get(b.id) ?? 0),
-    );
-  }, [data]);
-  const selectedProject = data?.projects.find((project) => project.id === projectId) ?? null;
-  const projectTasks = selectedProject ? data?.tasks.filter((task) => task.projectId === selectedProject.id) ?? [] : [];
-  const visibleTasks = view === "important" ? importantTasks : projectTasks;
+  const selectedProject = data?.projects.find((project) => project.id === projectId) ?? data?.projects[0] ?? null;
+  const visibleTasks = selectedProject
+    ? (data?.tasks.filter((task) => taskProjectIds(task).includes(selectedProject.id)) ?? [])
+    : (data?.tasks ?? []);
 
   async function taskListDragEnd(event: DragEndEvent) {
     if (!data || !event.over || event.active.id === event.over.id || saving) return;
@@ -380,14 +361,6 @@ function TaskWorkspace() {
     if (sourceIndex < 0 || targetIndex < 0) return;
     const before = data;
     const moved = arrayMove(visibleTasks, sourceIndex, targetIndex);
-    if (view === "important") {
-      const orderById = new Map(moved.map((task, index) => [task.id, index]));
-      const tasks = data.tasks.map((task) => task.isImportant ? { ...task, importantSortOrder: orderById.get(task.id)! } : task);
-      setData({ ...data, tasks });
-      const ok = await mutate("/api/tasks", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "important", taskIds: moved.map((task) => task.id) }) });
-      if (!ok) setData(before);
-      return;
-    }
     const visibleIds = new Set(moved.map((task) => task.id));
     let cursor = 0;
     const tasks = data.tasks.map((task) => visibleIds.has(task.id) ? moved[cursor++] : task);
@@ -396,37 +369,43 @@ function TaskWorkspace() {
     if (!ok) setData(before);
   }
 
-  const title = view === "important" ? "Important" : selectedProject?.name ?? "Project";
-  const description = view === "important" ? "Starred tasks from every project." : "Scheduled and unscheduled tasks in this project.";
+  const title = selectedProject?.name ?? "Tasks";
 
   if (loadingData && (!data || dataAccountId !== accountId)) return <section className="task-loading" role="status"><RefreshCw size={20} /> Loading tasks…</section>;
   if (!data || dataAccountId !== accountId) return <section className="task-loading"><p role="alert">{error || "Could not load tasks."}</p><button type="button" onClick={() => void load()}>Retry</button></section>;
 
   return <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[taskListModifier]} onDragStart={() => { setDraggingTask(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => setDraggingTask(false)} onDragEnd={(event) => { setDraggingTask(false); void taskListDragEnd(event); }}>
     <div className="task-layout" data-dragging-task={draggingTask ? "true" : undefined} data-dragging-project={draggingProject ? "true" : undefined}>
-      <aside id="page-sidebar" className="places-sidebar tasks-sidebar" aria-label="Task views">
-        <div className="tasks-sidebar-heading"><h2>Tasks</h2></div>
-        <nav aria-label="Task navigation">
-          <div className="tasks-navigation-list">{Object.entries(NAVIGATION_VIEWS).map(([id, { label, icon: Icon }]) =>
-            <button key={id} className={view === id ? "selected" : ""} aria-current={view === id ? "page" : undefined} type="button" onClick={() => select(id as Exclude<View, "project">)}>
-              <Icon size={16} fill={id === "important" && view === id ? "currentColor" : "none"} /><span>{label}</span>
-            </button>)}</div>
-        </nav>
+      <aside id="page-sidebar" className="places-sidebar tasks-sidebar" aria-label="Task projects">
         <div className="tasks-project-heading"><h2>Projects</h2><button type="button" onClick={() => setProjectDialog("new")} aria-label="Create project" title="Create project"><Plus size={14} /></button></div>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={() => { setDraggingProject(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => setDraggingProject(false)} onDragEnd={(event) => { setDraggingProject(false); void projectDragEnd(event); }}>
           <SortableContext items={data.projects.map((project) => project.id)} strategy={verticalListSortingStrategy}>
-            <div className="tasks-project-list">{data.projects.length === 0 ? <p>No projects yet</p> : data.projects.map((project) => <SortableProjectRow key={project.id} project={project} active={view === "project" && projectId === project.id} disabled={saving} onSelect={() => select("project", project.id)} onEdit={() => setProjectDialog(project)} onDelete={() => void deleteProject(project)} />)}</div>
+            <div className="tasks-project-list">{data.projects.length === 0 ? <p>No projects yet</p> : data.projects.map((project) => <SortableProjectRow key={project.id} project={project} active={selectedProject?.id === project.id} disabled={saving} onSelect={() => selectProject(project.id)} onEdit={() => setProjectDialog(project)} onDelete={() => void deleteProject(project)} />)}</div>
           </SortableContext>
         </DndContext>
       </aside>
 
       <main className="task-main">
         <header className="task-header">
-          <div><p>PERSONAL WORKSPACE / OWNER ONLY</p><h1>{title}</h1><span>{description}</span></div>
+          <div>
+            <h1>{title}</h1>
+            <p>{visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}</p>
+          </div>
+          <div className="task-header-tools">
+            <button
+              className="task-header-action primary"
+              type="button"
+              disabled={saving}
+              onClick={() => setTaskDialog({ defaults: { projectId: selectedProject?.id ?? null, projectIds: selectedProject ? [selectedProject.id] : [] } })}
+              title="Add task"
+            >
+              <Plus size={15} /> Task
+            </button>
+          </div>
         </header>
-        <form className="task-quick-add" onSubmit={(event) => void quickAdd(event)}><Plus size={17} /><label className="sr-only" htmlFor="quick-task-title">Quick add task</label><input id="quick-task-title" name="title" maxLength={200} placeholder={view === "project" ? `Add a task to ${selectedProject?.name ?? "project"}…` : view === "important" ? "Add an important task…" : "Add a task…"} autoComplete="off" /><button type="submit" disabled={saving}>Add task</button></form>
+        <form className="task-quick-add" onSubmit={(event) => void quickAdd(event)}><Plus size={17} /><label className="sr-only" htmlFor="quick-task-title">Quick add task</label><input id="quick-task-title" name="title" maxLength={200} placeholder={selectedProject ? `Add a task to ${selectedProject.name}…` : "Add a task…"} autoComplete="off" /><button type="submit" disabled={saving}>Add task</button></form>
         {error && <p className="task-error" role="alert">{error}</p>}
-        <TaskList tasks={visibleTasks} empty={view === "important" ? "No tasks are marked Important." : "This project has no tasks."} projects={data.projects} disabled={saving} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onImportant={(task) => void toggleImportant(task)} onDelete={(task) => void deleteTask(task)} />
+        <TaskList tasks={visibleTasks} empty={selectedProject ? "This project has no tasks." : "No tasks yet."} projects={data.projects} disabled={saving} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
       </main>
     </div>
     {taskDialog && <TaskDialog value={taskDialog} projects={data.projects} busy={saving} error={error} onClose={closeTaskDialog} onDraftChange={rememberTaskDraft} onSave={saveTask} />}

@@ -93,8 +93,8 @@ for (const collapsed of [false, true]) {
   });
 }
 
-test("task navigation retains only the Important icon", () => {
+test("task sidebar aligns with Navigator projects without Important navigation", () => {
   const tasks = source("app/tasks/task-manager.tsx");
-  assert.match(tasks, /important: \{ label: "Important", icon: Star \}/);
-  assert.doesNotMatch(tasks, /Inbox|ChartGantt|label: "All tasks"|label: "Uncategorized"/);
+  assert.match(tasks, /<h2>Projects<\/h2>/);
+  assert.doesNotMatch(tasks, /Inbox|ChartGantt|label: "All tasks"|label: "Uncategorized"|label: "Important"|NAVIGATION_VIEWS/);
 });

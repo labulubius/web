@@ -48,5 +48,4 @@
   .breeze-dialog.global-search-dialog { animation: none; }
 }
 
-.global-search-icon.important { color: var(--neutral); }
 .global-search-mark { background: color-mix(in srgb, var(--accent) 26%, transparent); border-radius: 2px; color: inherit; padding: 0 1px; }

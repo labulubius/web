@@ -117,22 +117,23 @@ test("the toolbar renders search from the shared navigation list", () => {
   assert.match(component, /window\.open\(result\.href, "_blank", "noopener,noreferrer"\)/);
 });
 
-test("task search matches title, description, project name and dates, prioritizing Important on ties", () => {
+test("task search matches title, description, all assigned project names and dates", () => {
   const projects = [
     { id: "p1", name: "Course", createdAt: "", updatedAt: "" },
     { id: "p2", name: "Personal", createdAt: "", updatedAt: "" },
   ];
   const tasks = [
-    { id: "t1", title: "Buy milk", description: "Grocery store", projectId: "p2", startDate: null, endDate: "2026-12-10", isImportant: false, importantSortOrder: null, createdAt: "", updatedAt: "" },
-    { id: "t2", title: "Submit report", description: "Final lab draft", projectId: "p1", startDate: "2026-12-01", endDate: "2026-12-05", isImportant: true, importantSortOrder: 0, createdAt: "", updatedAt: "" },
-    { id: "t3", title: "Review report", description: "Peer check", projectId: "p1", startDate: null, endDate: null, isImportant: false, importantSortOrder: null, createdAt: "", updatedAt: "" },
+    { id: "t1", title: "Buy milk", description: "Grocery store", projectId: "p2", projectIds: ["p2"], startDate: null, endDate: "2026-12-10", isImportant: false, importantSortOrder: null, createdAt: "", updatedAt: "" },
+    { id: "t2", title: "Submit report", description: "Final lab draft", projectId: "p1", projectIds: ["p1", "p2"], startDate: "2026-12-01", endDate: "2026-12-05", isImportant: false, importantSortOrder: null, createdAt: "", updatedAt: "" },
+    { id: "t3", title: "Review report", description: "Peer check", projectId: "p1", projectIds: ["p1"], startDate: null, endDate: null, isImportant: false, importantSortOrder: null, createdAt: "", updatedAt: "" },
   ];
   assert.deepEqual(searchTasks(tasks, projects, ""), []);
   assert.deepEqual(titles(searchTasks(tasks, projects, "report")), ["Submit report", "Review report"]);
   assert.deepEqual(titles(searchTasks(tasks, projects, "grocery")), ["Buy milk"]);
   assert.deepEqual(titles(searchTasks(tasks, projects, "course")), ["Submit report", "Review report"]);
+  assert.deepEqual(titles(searchTasks(tasks, projects, "personal")), ["Buy milk", "Submit report"]);
   assert.deepEqual(titles(searchTasks(tasks, projects, "2026-12-10")), ["Buy milk"]);
-  assert.equal(searchTasks(tasks, projects, "submit")[0].detail, "Course · Important · Due 2026-12-05");
+  assert.equal(searchTasks(tasks, projects, "submit")[0].detail, "Course · Personal · Due 2026-12-05");
   const many = Array.from({ length: TASK_RESULT_LIMIT + 3 }, (_, i) => ({ ...tasks[0], id: `m${i}`, title: `Task ${i}` }));
   assert.equal(searchTasks(many, projects, "task").length, TASK_RESULT_LIMIT);
 });
