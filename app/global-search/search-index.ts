@@ -1,12 +1,15 @@
 import type { Category, Site } from "../nav/sites";
+import type { PersonalTask, TaskProject } from "../tasks/task-types";
 
 export type SearchPage = { href: string; label: string };
 
 export type SearchResult =
   | { kind: "page"; id: string; title: string; detail: string; href: string }
+  | { kind: "task"; id: string; taskId: string; projectId: string | null; isImportant: boolean; title: string; detail: string; href: string }
   | { kind: "site"; id: string; title: string; detail: string; href: string; iconUrl: string | null };
 
 export const SITE_RESULT_LIMIT = 8;
+export const TASK_RESULT_LIMIT = 8;
 
 function siteCategoryIds(site: Site): string[] {
   return site.category_ids && site.category_ids.length > 0 ? site.category_ids : [site.category_id];
@@ -56,6 +59,53 @@ export function searchPages(pages: SearchPage[], query: string): SearchResult[] 
     .filter((entry): entry is typeof entry & { score: number } => entry.score !== null)
     .sort((a, b) => a.score - b.score || a.index - b.index)
     .map(({ page }) => ({ kind: "page", id: `page:${page.href}`, title: page.label, detail: page.href, href: page.href }));
+}
+
+/**
+ * Personal tasks matching the query by title, description, project name, or dates.
+ * Better matches come first, then Important tasks, then original list order.
+ */
+export function searchTasks(
+  tasks: PersonalTask[],
+  projects: TaskProject[],
+  query: string,
+  limit = TASK_RESULT_LIMIT,
+): SearchResult[] {
+  const keyword = normalizeQuery(query);
+  if (!keyword) return [];
+  const projectNameById = new Map(projects.map((project) => [project.id, project.name]));
+  const ranked = tasks
+    .map((task, index) => {
+      const projectName = task.projectId ? (projectNameById.get(task.projectId) ?? "Project") : "Uncategorized";
+      const fields = [task.description, projectName, task.startDate ?? "", task.endDate ?? ""];
+      return {
+        task,
+        index,
+        projectName,
+        score: matchScore(keyword, task.title, fields),
+      };
+    })
+    .filter((entry): entry is typeof entry & { score: number } => entry.score !== null)
+    .sort((a, b) => a.score - b.score
+      || Number(b.task.isImportant) - Number(a.task.isImportant)
+      || a.index - b.index);
+
+  return ranked.slice(0, limit).map(({ task, projectName }) => {
+    const parts = [projectName];
+    if (task.isImportant) parts.push("Important");
+    if (task.endDate) parts.push(`Due ${task.endDate}`);
+    else if (task.startDate) parts.push(`Starts ${task.startDate}`);
+    return {
+      kind: "task",
+      id: `task:${task.id}`,
+      taskId: task.id,
+      projectId: task.projectId,
+      isImportant: task.isImportant,
+      title: task.title,
+      detail: parts.join(" · "),
+      href: "/",
+    };
+  });
 }
 
 /**

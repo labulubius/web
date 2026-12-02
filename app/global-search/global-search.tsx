@@ -1,23 +1,27 @@
 "use client";
 
-import { ExternalLink, Globe2, type LucideIcon, Search, X } from "lucide-react";
+import { CheckCircle2, ExternalLink, Globe2, type LucideIcon, Search, Star, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type CSSProperties, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AccessibleDialog } from "../accessible-dialog";
 import type { Category, Site } from "../nav/sites";
 import { useSiteAuth } from "../site-auth";
-import { isOpenableUrl, isSearchShortcut, searchPages, searchSites, type SearchResult } from "./search-index";
+import { setPendingTaskId } from "../tasks/task-navigation";
+import type { PersonalTask, TaskData, TaskProject } from "../tasks/task-types";
+import { isOpenableUrl, isSearchShortcut, searchPages, searchSites, searchTasks, type SearchResult } from "./search-index";
 import "./global-search.css";
 
-// Reopening the panel refreshes websites that were loaded longer ago than this.
+// Reopening the panel refreshes owner data loaded longer ago than this.
 const SITE_CACHE_MS = 60_000;
 
 type SearchPageLink = { href: string; label: string; icon: LucideIcon };
 
-type SiteState = {
+type OwnerSearchState = {
   status: "idle" | "loading" | "ready" | "error";
   sites: Site[];
   categories: Category[];
+  tasks: PersonalTask[];
+  projects: TaskProject[];
   loadedAt: number;
 };
 
@@ -26,7 +30,7 @@ function isTypingTarget(target: EventTarget | null) {
 }
 
 /**
- * Toolbar search over site pages and, for the site owner, every Navigator website.
+ * Toolbar search over site pages and, for the site owner, personal tasks and Navigator websites.
  * Signed-out visitors and non-owners only search pages; no private data is requested for them.
  */
 export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
@@ -35,7 +39,14 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const [siteState, setSiteState] = useState<SiteState>({ status: "idle", sites: [], categories: [], loadedAt: 0 });
+  const [siteState, setSiteState] = useState<OwnerSearchState>({
+    status: "idle",
+    sites: [],
+    categories: [],
+    tasks: [],
+    projects: [],
+    loadedAt: 0,
+  });
   const request = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -67,50 +78,96 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
     setSiteState((current) => current.status === "error" ? { ...current, status: "idle" } : current);
   }, []);
 
-  const loadSites = useCallback(async () => {
+  const loadOwnerData = useCallback(async () => {
     const current = ++request.current;
     setSiteState((state) => ({ ...state, status: "loading" }));
-    try {
-      const [categoryResult, siteResult, linkResult] = await Promise.all([
-        supabase.from("navigator_categories").select("*").order("sort_order").order("name"),
-        supabase.from("navigator_sites").select("*").order("sort_order").order("name"),
-        supabase.from("navigator_site_categories").select("site_id, category_id, sort_order").order("sort_order"),
-      ]);
-      if (current !== request.current) return;
-      const error = categoryResult.error ?? siteResult.error;
-      if (error) throw error;
-      const linksBySite = new Map<string, string[]>();
-      if (!linkResult.error && Array.isArray(linkResult.data)) {
-        for (const row of linkResult.data as { site_id: string; category_id: string }[]) {
-          const list = linksBySite.get(row.site_id) ?? [];
-          list.push(row.category_id);
-          linksBySite.set(row.site_id, list);
+
+    const navPromise = Promise.all([
+      supabase.from("navigator_categories").select("*").order("sort_order").order("name"),
+      supabase.from("navigator_sites").select("*").order("sort_order").order("name"),
+      supabase.from("navigator_site_categories").select("site_id, category_id, sort_order").order("sort_order"),
+    ]);
+
+    const tasksPromise = (async (): Promise<TaskData | null> => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) return null;
+      const response = await fetch("/api/tasks", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      if (!response.ok) return null;
+      return (await response.json()) as TaskData;
+    })();
+
+    const [navSettled, tasksSettled] = await Promise.allSettled([navPromise, tasksPromise]);
+    if (current !== request.current) return;
+
+    let categories: Category[] = [];
+    let sites: Site[] = [];
+    let navOk = false;
+    if (navSettled.status === "fulfilled") {
+      const [categoryResult, siteResult, linkResult] = navSettled.value;
+      if (!categoryResult.error && !siteResult.error) {
+        navOk = true;
+        categories = (categoryResult.data ?? []) as Category[];
+        const linksBySite = new Map<string, string[]>();
+        if (!linkResult.error && Array.isArray(linkResult.data)) {
+          for (const row of linkResult.data as { site_id: string; category_id: string }[]) {
+            const list = linksBySite.get(row.site_id) ?? [];
+            list.push(row.category_id);
+            linksBySite.set(row.site_id, list);
+          }
         }
-      }
-      setSiteState({
-        status: "ready",
-        categories: (categoryResult.data ?? []) as Category[],
-        sites: (siteResult.data ?? []).map((site) => {
+        sites = (siteResult.data ?? []).map((site) => {
           const base = { ...site, is_favorite: site.is_favorite === true } as Site;
           const ids = linksBySite.get(base.id);
           return ids && ids.length > 0 ? { ...base, category_ids: [...new Set(ids)] } : base;
-        }),
-        loadedAt: Date.now(),
-      });
-    } catch {
-      if (current !== request.current) return;
-      setSiteState((state) => ({ ...state, status: "error" }));
+        });
+      }
     }
+
+    let tasks: PersonalTask[] = [];
+    let projects: TaskProject[] = [];
+    let tasksOk = false;
+    if (tasksSettled.status === "fulfilled" && tasksSettled.value) {
+      tasksOk = true;
+      tasks = Array.isArray(tasksSettled.value.tasks) ? tasksSettled.value.tasks : [];
+      projects = Array.isArray(tasksSettled.value.projects) ? tasksSettled.value.projects : [];
+    }
+
+    if (!navOk && !tasksOk) {
+      setSiteState((state) => ({ ...state, status: "error" }));
+      return;
+    }
+
+    setSiteState((prev) => ({
+      status: "ready",
+      categories: navOk ? categories : prev.categories,
+      sites: navOk ? sites : prev.sites,
+      tasks: tasksOk ? tasks : prev.tasks,
+      projects: tasksOk ? projects : prev.projects,
+      loadedAt: Date.now(),
+    }));
   }, [supabase]);
 
-  // Websites are owner-only: load them lazily, and only once the owner check has passed.
+  // Private tasks and websites are owner-only: load lazily, and only once the owner check has passed.
   useEffect(() => {
     if (!open || authLoading || !isAdmin) return;
     const stale = siteState.status === "idle" || (siteState.status === "ready" && Date.now() - siteState.loadedAt > SITE_CACHE_MS);
     if (!stale) return;
-    const initialLoad = window.setTimeout(() => void loadSites(), 0);
-    return () => window.clearTimeout(initialLoad);
-  }, [open, authLoading, isAdmin, siteState.status, siteState.loadedAt, loadSites]);
+    const timer = window.setTimeout(() => void loadOwnerData(), 0);
+    return () => window.clearTimeout(timer);
+  }, [open, authLoading, isAdmin, siteState.status, siteState.loadedAt, loadOwnerData]);
+
+  useEffect(() => {
+    if (authLoading || isAdmin) return;
+    request.current++;
+    const reset = window.setTimeout(() => {
+      setSiteState({ status: "idle", sites: [], categories: [], tasks: [], projects: [], loadedAt: 0 });
+    }, 0);
+    return () => window.clearTimeout(reset);
+  }, [authLoading, isAdmin]);
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -121,7 +178,7 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
         return;
       }
       // Leave other dialogs (sign in, Navigator and task forms) in charge of the keyboard.
-      if (document.querySelector('[role="dialog"]')) return;
+      if (document.querySelector("[role=\"dialog\"]")) return;
       event.preventDefault();
       openSearch();
     };
@@ -130,11 +187,15 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
   }, [open, openSearch, closeSearch]);
 
   const pageResults = useMemo(() => searchPages(pages, query), [pages, query]);
+  const taskResults = useMemo(
+    () => isAdmin ? searchTasks(siteState.tasks, siteState.projects, query) : [],
+    [isAdmin, siteState.tasks, siteState.projects, query],
+  );
   const siteResults = useMemo(
     () => isAdmin ? searchSites(siteState.sites, siteState.categories, query) : [],
     [isAdmin, siteState.sites, siteState.categories, query],
   );
-  const results = useMemo(() => [...pageResults, ...siteResults], [pageResults, siteResults]);
+  const results = useMemo(() => [...pageResults, ...taskResults, ...siteResults], [pageResults, taskResults, siteResults]);
   const active = results.length ? Math.min(activeIndex, results.length - 1) : -1;
 
   useEffect(() => {
@@ -146,6 +207,24 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
     if (result.kind === "page") {
       closeSearch();
       router.push(result.href);
+      return;
+    }
+    if (result.kind === "task") {
+      closeSearch();
+      const nextView = result.projectId ? "project" : "important";
+      try {
+        window.localStorage.setItem(
+          "site-tasks-location-v1",
+          JSON.stringify({ version: 2, view: nextView, projectId: result.projectId }),
+        );
+        setPendingTaskId(result.taskId);
+      } catch {
+        // Storage may be disabled.
+      }
+      window.dispatchEvent(new CustomEvent("labulubius:open-task", {
+        detail: { taskId: result.taskId, projectId: result.projectId, isImportant: result.isImportant },
+      }));
+      router.push("/");
       return;
     }
     if (!isOpenableUrl(result.href)) return;
@@ -181,14 +260,20 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
         onClick={() => activate(result)}
       >
         <span className="global-search-icon" aria-hidden="true">
-          {result.kind === "page" ? (PageIcon ? <PageIcon size={16} /> : <Globe2 size={16} />) : <>
-            <Globe2 size={16} />
-            {/* Dynamic third-party favicons are intentionally not routed through Next Image. */}
-            {result.iconUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img alt="" src={result.iconUrl} onError={(event) => { event.currentTarget.style.display = "none"; }} />
-            )}
-          </>}
+          {result.kind === "page" ? (
+            PageIcon ? <PageIcon size={16} /> : <Globe2 size={16} />
+          ) : result.kind === "task" ? (
+            result.isImportant ? <Star size={16} fill="currentColor" /> : <CheckCircle2 size={16} />
+          ) : (
+            <>
+              <Globe2 size={16} />
+              {/* Dynamic third-party favicons are intentionally not routed through Next Image. */}
+              {result.iconUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img alt="" src={result.iconUrl} onError={(event) => { event.currentTarget.style.display = "none"; }} />
+              )}
+            </>
+          )}
         </span>
         <span className="global-search-copy">
           <strong>{result.title}</strong>
@@ -200,8 +285,8 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
   }
 
   const trimmed = query.trim();
-  const loadingSites = isAdmin && siteState.status === "loading" && siteState.sites.length === 0;
-  const announcement = loadingSites ? "Loading websites…" : trimmed && !results.length ? "No results." : `${results.length} result${results.length === 1 ? "" : "s"}.`;
+  const loadingOwnerData = isAdmin && siteState.status === "loading" && siteState.sites.length === 0 && siteState.tasks.length === 0;
+  const announcement = loadingOwnerData ? "Loading tasks and websites…" : trimmed && !results.length ? "No results." : `${results.length} result${results.length === 1 ? "" : "s"}.`;
 
   return <>
     <button
@@ -229,14 +314,14 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
           ref={inputRef}
           type="search"
           role="combobox"
-          aria-label={isAdmin ? "Search pages and websites" : "Search pages"}
+          aria-label={isAdmin ? "Search pages, tasks and websites" : "Search pages"}
           aria-autocomplete="list"
           aria-controls={listId}
           aria-expanded={results.length > 0}
           aria-activedescendant={active >= 0 ? optionId(active) : undefined}
           autoComplete="off"
           spellCheck={false}
-          placeholder={isAdmin ? "Search pages and websites…" : "Search pages…"}
+          placeholder={isAdmin ? "Search pages, tasks and websites…" : "Search pages…"}
           value={query}
           onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }}
           onKeyDown={onInputKeyDown}
@@ -248,17 +333,21 @@ export function GlobalSearch({ pages }: { pages: SearchPageLink[] }) {
           <div id={`${baseId}-pages`} className="global-search-group">Pages</div>
           {pageResults.map((result, index) => renderOption(result, index))}
         </div>}
+        {taskResults.length > 0 && <div role="group" aria-labelledby={`${baseId}-tasks`}>
+          <div id={`${baseId}-tasks`} className="global-search-group">Tasks</div>
+          {taskResults.map((result, index) => renderOption(result, pageResults.length + index))}
+        </div>}
         {siteResults.length > 0 && <div role="group" aria-labelledby={`${baseId}-sites`}>
           <div id={`${baseId}-sites`} className="global-search-group">Websites</div>
-          {siteResults.map((result, index) => renderOption(result, pageResults.length + index))}
+          {siteResults.map((result, index) => renderOption(result, pageResults.length + taskResults.length + index))}
         </div>}
       </div>
-      {trimmed && !results.length && !loadingSites && <p className="global-search-message">No results for “{trimmed}”.</p>}
-      {loadingSites && <p className="global-search-message">Loading websites…</p>}
+      {trimmed && !results.length && !loadingOwnerData && <p className="global-search-message">No results for “{trimmed}”.</p>}
+      {loadingOwnerData && <p className="global-search-message">Loading tasks and websites…</p>}
       {isAdmin && siteState.status === "error" && <p className="global-search-message global-search-error" role="alert">
-        Websites could not be loaded. <button type="button" onClick={() => void loadSites()}>Retry</button>
+        Tasks and websites could not be loaded. <button type="button" onClick={() => void loadOwnerData()}>Retry</button>
       </p>}
-      {!authLoading && !isAdmin && <p className="global-search-message">Sign in as the site owner to search websites too.</p>}
+      {!authLoading && !isAdmin && <p className="global-search-message">Sign in as the site owner to search tasks and websites too.</p>}
       <p className="global-search-sr" role="status" aria-live="polite">{announcement}</p>
     </AccessibleDialog>}
   </>;

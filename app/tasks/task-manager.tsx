@@ -9,6 +9,7 @@ import { OwnerGate } from "../owner-access";
 import { useSiteAuth } from "../site-auth";
 import { shortDate } from "./task-calendar";
 import { ProjectDialog, TaskDialog, type TaskDialogValue } from "./task-dialogs";
+import { consumePendingTaskId } from "./task-navigation";
 import { TASK_ARCHIVE_PROJECT_ID, type PersonalTask, type TaskData, type TaskDraft, type TaskProject } from "./task-types";
 
 const LOCATION_KEY = "site-tasks-location-v1";
@@ -221,6 +222,42 @@ function TaskWorkspace() {
     try { window.localStorage.setItem(LOCATION_KEY, JSON.stringify({ version: 2, view, projectId } satisfies StoredLocation)); }
     catch { /* Task navigation still works when browser storage is unavailable. */ }
   }, [locationReady, projectId, view]);
+
+  const openTaskById = useCallback((taskId: string) => {
+    if (!data) return false;
+    const target = data.tasks.find((item) => item.id === taskId);
+    if (!target) return false;
+    if (target.projectId && data.projects.some((project) => project.id === target.projectId)) {
+      setView("project");
+      setProjectId(target.projectId);
+    } else if (target.isImportant) {
+      setView("important");
+      setProjectId(null);
+    }
+    setTaskDialog({ task: target });
+    return true;
+  }, [data]);
+
+  useEffect(() => {
+    if (!data) return;
+    const pendingId = consumePendingTaskId();
+    if (pendingId) {
+      const t = window.setTimeout(() => { openTaskById(pendingId); }, 0);
+      return () => window.clearTimeout(t);
+    }
+  }, [data, openTaskById]);
+
+  useEffect(() => {
+    const onOpenTask = (event: Event) => {
+      const detail = (event as CustomEvent<{ taskId?: string }>).detail;
+      if (!detail?.taskId) return;
+      if (openTaskById(detail.taskId)) {
+        consumePendingTaskId();
+      }
+    };
+    window.addEventListener("labulubius:open-task", onOpenTask);
+    return () => window.removeEventListener("labulubius:open-task", onOpenTask);
+  }, [openTaskById]);
 
   async function mutate(url: string, options: RequestInit) {
     setSaving(true); setError("");
