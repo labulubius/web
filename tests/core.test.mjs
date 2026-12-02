@@ -175,7 +175,7 @@ test("sidebar create and delete actions share a trailing axis", async () => {
   assert.match(tasks, /\.tasks-project-list > div \{[^}]*min-width: 0/);
   assert.match(navigator, /\.category-row \{[^}]*min-width: 0/);
   assert.match(directory, /isAdmin \? <Folder size=\{16\}/);
-  assert.match(directory, /onDragStart=\{\(\) => \{ blockSiteOpen\.current = true; \}\}/);
+  assert.match(directory, /onDragStart=\{\(\) => \{[\s\S]*?blockSiteOpen\.current = true;/);
   assert.match(directory, /onPointerDownCapture=\{\(\) => \{ blockSiteOpen\.current = false; \}\}/);
   assert.match(directory, /onClickCapture=\{\(event\) => \{/);
   assert.match(directory, /event\.target\.closest\(\"\.site-card-link\"\)/);

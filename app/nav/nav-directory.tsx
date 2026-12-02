@@ -59,13 +59,15 @@ function NavWorkspace() {
   const blockSiteOpen = useRef(false);
   const hasLoadedCategories = useRef(false);
   // Keep taps and scrolling separate from sorting on touch screens.
+  const [draggingCategory, setDraggingCategory] = useState(false);
+  const [draggingSite, setDraggingSite] = useState(false);
   const categorySensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 3 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
   );
   const siteSensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 7 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
   );
 
   const loadDirectory = useCallback(async () => {
@@ -366,14 +368,14 @@ function NavWorkspace() {
   }
 
   return (
-    <div className="directory-view">
+    <div className="directory-view" data-dragging-category={draggingCategory ? "true" : undefined} data-dragging-site={draggingSite ? "true" : undefined}>
       <aside className="directory-sidebar" id="page-sidebar">
         <div className="sidebar-heading">
           <h2>Categories</h2>
           <button type="button" disabled={!isAdmin} onClick={() => { setEditingCategory(null); setDialog("category"); }} aria-label="Add group" title="Add group"><Plus size={14} /></button>
         </div>
         <nav aria-label="Website categories">
-          <DndContext sensors={categorySensors} collisionDetection={closestCenter} onDragEnd={(event) => void handleCategoryDragEnd(event)}>
+          <DndContext sensors={categorySensors} collisionDetection={closestCenter} onDragStart={() => { setDraggingCategory(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => setDraggingCategory(false)} onDragEnd={(event) => { setDraggingCategory(false); void handleCategoryDragEnd(event); }}>
             <SortableContext items={categories.map((category) => category.id)} strategy={verticalListSortingStrategy}>
               {categories.map((category) => (
                 <SortableCategoryRow
@@ -407,9 +409,17 @@ function NavWorkspace() {
             sensors={siteSensors}
             collisionDetection={closestCenter}
             modifiers={[restrictToViewport]}
-            onDragStart={() => { blockSiteOpen.current = true; }}
-            onDragCancel={() => { blockSiteOpen.current = true; }}
+            onDragStart={() => {
+              blockSiteOpen.current = true;
+              setDraggingSite(true);
+              if (typeof navigator !== "undefined") navigator.vibrate?.(12);
+            }}
+            onDragCancel={() => {
+              blockSiteOpen.current = true;
+              setDraggingSite(false);
+            }}
             onDragEnd={(event) => {
+              setDraggingSite(false);
               void handleSiteDragEnd(event);
               blockSiteOpen.current = true;
             }}
@@ -418,6 +428,7 @@ function NavWorkspace() {
               <div
                 className="site-grid"
                 onPointerDownCapture={() => { blockSiteOpen.current = false; }}
+                onTouchStartCapture={() => { blockSiteOpen.current = false; }}
                 onKeyDownCapture={() => { blockSiteOpen.current = false; }}
                 onClickCapture={(event) => {
                   if (!blockSiteOpen.current || !(event.target instanceof Element) || !event.target.closest(".site-card-link")) return;
