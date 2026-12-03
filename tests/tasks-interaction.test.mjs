@@ -49,11 +49,12 @@ function nodes(tree) { return tree && typeof tree === "object" ? [tree, ...tree.
 test("task body is inert and edit, delete, complete stay separate without Important star", () => {
   const calls = [];
   const dragStart = () => {};
-  const renderRow = new Function("h", "useSortable", "CSS", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: { role: "button", tabIndex: 0 }, listeners: { onPointerDown: dragStart, onKeyDown: dragStart }, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
-    { Transform: { toString: () => undefined } }, "circle", "pencil", "trash", (date) => date,
+    () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
+    { Transform: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
   );
-  const tree = renderRow({ task, projectName: "Uncategorized", disabled: false, onOpen: () => calls.push(["edit", { task }]), onDelete: () => calls.push(["delete", task]), onComplete: () => calls.push(["complete", task]) });
+  const tree = renderRow({ task, projectName: "Uncategorized", disabled: false, expanded: false, onToggleExpand() {}, onOpen: () => calls.push(["edit", { task }]), onDelete: () => calls.push(["delete", task]), onComplete: () => calls.push(["complete", task]) });
   const all = nodes(tree);
   const body = all.find((n) => n.props.className === "task-list-main");
   assert.equal(body.tag, "div");
@@ -77,15 +78,28 @@ test("task body is inert and edit, delete, complete stay separate without Import
   const actionLabels = all.filter((n) => ["Edit task", "Delete task"].includes(n.props.title)).map((n) => n.props.title);
   assert.deepEqual(actionLabels, ["Edit task", "Delete task"]);
   assert.equal(all.find((n) => n.props.className === "task-check").props.disabled, false, "complete stays clickable while idle");
-  const busy = nodes(renderRow({ task, projectName: "Uncategorized", disabled: true, onOpen() {}, onComplete() {}, onDelete() {} }));
+  const busy = nodes(renderRow({ task, projectName: "Uncategorized", disabled: true, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {} }));
   assert.equal(busy.find((n) => n.props.className === "task-check").props.disabled, true, "complete is locked while a save is in flight");
-  const renderList = new Function("h", "CheckCircle2", "SortableContext", "SortableTaskRow", "verticalListSortingStrategy", "taskProjectIds", `${compile(list)}; return TaskList;`)(
-    h, "check", "sortable-context", "sortable-row", "vertical", taskProjectIds,
+  const renderList = new Function("h", "useState", "CheckCircle2", "SortableContext", "SortableTaskRow", "verticalListSortingStrategy", "taskProjectIds", `${compile(list)}; return TaskList;`)(
+    h, (initial) => [typeof initial === "function" ? initial() : initial, () => {}], "check", "sortable-context", "sortable-row", "vertical", taskProjectIds,
   );
-  assert.ok(nodes(renderList({ tasks: [], projects: [], empty: "Empty" })).some((n) => n.props.className === "task-empty"));
+  assert.ok(nodes(renderList({ tasks: [], projects: [], selectedProjectId: null, empty: "Empty" })).some((n) => n.props.className === "task-empty"));
+  const singleList = nodes(renderList({
+    tasks: [{ ...task, projectId: "p1", projectIds: ["p1"] }],
+    projects: [{ id: "p1", name: "Course" }, { id: "p2", name: "Work" }],
+    selectedProjectId: "p1",
+    empty: "Empty",
+    disabled: false,
+    listRef: { current: null },
+    onOpen() {},
+    onComplete() {},
+    onDelete() {},
+  }));
+  assert.equal(singleList.find((n) => n.tag === "sortable-row").props.projectName, "");
   const multiList = nodes(renderList({
     tasks: [{ ...task, projectId: "p1", projectIds: ["p1", "p2"] }],
     projects: [{ id: "p1", name: "Course" }, { id: "p2", name: "Work" }],
+    selectedProjectId: "p1",
     empty: "Empty",
     disabled: false,
     listRef: { current: null },
@@ -231,23 +245,80 @@ test("blank quick add opens the full new-task dialog for the selected project", 
   assert.deepEqual(dialogs, [{ defaults: { projectId: "project-1", projectIds: ["project-1"] } }]);
 });
 
-test("task rows show start and due dates independently", () => {
-  const renderRow = new Function("h", "useSortable", "CSS", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+test("task rows show start and due dates independently and omit redundant unscheduled metadata", () => {
+  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: {}, listeners: {}, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
-    { Transform: { toString: () => undefined } }, "circle", "pencil", "trash", (date) => date,
+    () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
+    { Transform: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
   );
   for (const [startDate, endDate, expected] of [
     ["2026-10-10", "2026-10-15", "Starts 2026-10-10 · Due 2026-10-15"],
     ["2026-10-10", null, "Starts 2026-10-10"],
     [null, "2026-10-15", "Due 2026-10-15"],
-    [null, null, "Not scheduled"],
   ]) {
     const tree = renderRow({
-      task: { ...task, startDate, endDate }, projectName: "Uncategorized",
-      disabled: false, onOpen() {}, onComplete() {}, onDelete() {},
+      task: { ...task, startDate, endDate }, projectName: "",
+      disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
     });
-    assert.ok(nodes(tree).some((node) => node.tag === "span" && node.children.includes(expected)), expected);
+    assert.ok(nodes(tree).some((node) => node.tag === "span" && node.props.className === "task-list-meta" && node.children.includes(expected)), expected);
   }
+  const cleanTree = renderRow({
+    task: { ...task, startDate: null, endDate: null }, projectName: "",
+    disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
+  });
+  assert.ok(!nodes(cleanTree).some((node) => node.props.className === "task-list-meta"));
+});
+
+test("task rows preview descriptions inline and toggle multi-line descriptions cleanly", () => {
+  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+    h, () => ({ attributes: {}, listeners: {}, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
+    () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
+    { Transform: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
+  );
+  const noDesc = nodes(renderRow({
+    task: { ...task, description: "   " }, projectName: "",
+    disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
+  }));
+  assert.ok(!noDesc.some((node) => node.tag === "p"));
+  assert.ok(!noDesc.some((node) => node.props.className?.includes("task-expand")));
+
+  const shortDesc = nodes(renderRow({
+    task: { ...task, description: "Short note" }, projectName: "",
+    disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
+  }));
+  const shortP = shortDesc.find((node) => node.tag === "p");
+  assert.equal(shortP.props.className, "task-description");
+  assert.deepEqual(shortP.children, ["Short note"]);
+  assert.ok(!shortDesc.some((node) => node.props.className?.includes("task-expand")));
+
+  let toggled = 0;
+  const multiCollapsed = nodes(renderRow({
+    task: { ...task, description: "Line 1\nLine 2" }, projectName: "",
+    disabled: false, expanded: false, onToggleExpand: () => toggled++, onOpen() {}, onComplete() {}, onDelete() {},
+  }));
+  const collapsedP = multiCollapsed.find((node) => node.tag === "p");
+  assert.match(collapsedP.props.className, /expandable/);
+  collapsedP.props.onClick();
+  const expandBtn = multiCollapsed.find((node) => node.props.className?.includes("task-expand"));
+  assert.equal(expandBtn.props["aria-expanded"], false);
+  expandBtn.props.onClick();
+  assert.equal(toggled, 2);
+
+  const multiExpanded = nodes(renderRow({
+    task: { ...task, description: "Line 1\nLine 2" }, projectName: "",
+    disabled: false, expanded: true, onToggleExpand: () => toggled++, onOpen() {}, onComplete() {}, onDelete() {},
+  }));
+  const expandedLi = multiExpanded.find((node) => node.tag === "li");
+  assert.match(expandedLi.props.className, /\bexpanded\b/);
+  const expandedP = multiExpanded.find((node) => node.tag === "p");
+  assert.match(expandedP.props.className, /\bexpanded\b/);
+  assert.equal(expandedP.props.onClick, undefined, "expanded description allows text selection without collapsing");
+  let stopped = 0;
+  expandedP.props.onPointerDown({ stopPropagation() { stopped++; } });
+  expandedP.props.onTouchStart({ stopPropagation() { stopped++; } });
+  assert.equal(stopped, 2, "expanded description stops drag activation so text stays selectable");
+  const collapseBtn = multiExpanded.find((node) => node.props.className?.includes("task-expand"));
+  assert.equal(collapseBtn.props["aria-expanded"], true);
 });
 
 test("Archive remains an ordinary project without Important or All tasks filters", () => {
