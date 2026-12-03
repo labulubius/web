@@ -1,22 +1,9 @@
 "use client";
 
-import {
-  closestCenter,
-  defaultDropAnimationSideEffects,
-  DndContext,
-  type DragEndEvent,
-  DragOverlay,
-  type DropAnimation,
-  KeyboardSensor,
-  type Modifier,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
+import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, type Modifier, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, Circle, Folder, Home, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, Circle, Folder, Home, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { FormEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OwnerGate } from "../owner-access";
 import { useSiteAuth } from "../site-auth";
@@ -28,16 +15,6 @@ import { TASK_ARCHIVE_PROJECT_ID, taskProjectIds, type PersonalTask, type TaskDa
 const LOCATION_KEY = "site-tasks-location-v1";
 type StoredLocation = { version: 2; view: "project"; projectId: string | null };
 type TaskPatch = Partial<TaskDraft>;
-
-const taskDropAnimation: DropAnimation = {
-  duration: 180,
-  easing: "cubic-bezier(0.2, 0, 0, 1)",
-  sideEffects: defaultDropAnimationSideEffects({
-    styles: {
-      active: { opacity: "0.32" },
-    },
-  }),
-};
 
 function restrictTaskListDrag(list: HTMLUListElement | null, { active, draggingNodeRect, transform }: Parameters<Modifier>[0]) {
   if (!String(active?.id).startsWith("list:") || !draggingNodeRect || !list) return transform;
@@ -58,45 +35,17 @@ function taskDateLabel(task: PersonalTask) {
   return [start, due].filter(Boolean).join(" · ");
 }
 
-function TaskRowOverlay({ task, projectName, expanded }: {
-  task: PersonalTask;
-  projectName: string;
-  expanded: boolean;
-}) {
-  const description = (task.description ?? "").trim();
-  const isExpanded = Boolean(description) && expanded;
-  const meta = [projectName, taskDateLabel(task)].filter(Boolean).join(" · ");
-
-  return <div className={`task-drag-overlay${isExpanded ? " expanded" : ""}`} aria-hidden="true">
-    <span className="task-check"><Circle size={15} /></span>
-    <div className="task-list-main">
-      <strong>{task.title}</strong>
-      {description && <p className={`task-description${isExpanded ? " expanded" : ""}`}>{description}</p>}
-      {meta && <span className="task-list-meta">{meta}</span>}
-    </div>
-    <span className="task-list-actions">
-      {(isExpanded || description.includes("\n")) && (
-        <span className={`task-overlay-action task-expand${isExpanded ? " expanded" : ""}`}><ChevronDown size={14} /></span>
-      )}
-      <span className="task-overlay-action"><Pencil size={14} /></span>
-      <span className="task-overlay-action"><Trash2 size={14} /></span>
-    </span>
-  </div>;
-}
-
-function SortableTaskRow({ task, projectName, disabled, reorderable = true, expanded, onToggleExpand, onOpen, onComplete, onDelete }: {
+function SortableTaskRow({ task, projectName, disabled, expanded, onToggleExpand, onOpen, onComplete, onDelete }: {
   task: PersonalTask;
   projectName: string;
   disabled: boolean;
-  reorderable?: boolean;
   expanded: boolean;
   onToggleExpand: () => void;
   onOpen: () => void;
   onComplete: () => void;
   onDelete: () => void;
 }) {
-  const dragDisabled = disabled || !reorderable;
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: `list:${task.id}`, disabled: dragDisabled });
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: `list:${task.id}`, disabled });
   const description = (task.description ?? "").trim();
   const hasNewline = description.includes("\n");
   const descriptionRef = useRef<HTMLParagraphElement | null>(null);
@@ -125,58 +74,23 @@ function SortableTaskRow({ task, projectName, disabled, reorderable = true, expa
   const canExpand = Boolean(description) && (isExpanded || hasNewline || measuredOverflow);
   const meta = [projectName, taskDateLabel(task)].filter(Boolean).join(" · ");
   const stopDragStart = (event: { stopPropagation: () => void }) => event.stopPropagation();
-  const rowClassName = [
-    reorderable ? "reorderable" : "",
-    disabled ? "disabled" : "",
-    isDragging ? "dragging" : "",
-    isExpanded ? "expanded" : "",
-  ].filter(Boolean).join(" ");
 
-  return <li
-    ref={setNodeRef}
-    className={rowClassName || undefined}
-    style={{ transform: CSS.Translate.toString(transform), transition }}
-    onContextMenu={(event) => { if (!dragDisabled) event.preventDefault(); }}
-    {...(reorderable ? listeners : {})}
-  >
-    <button
-      className="task-check"
-      type="button"
-      aria-label={`Complete ${task.title}`}
-      title="Complete and remove task"
-      disabled={disabled}
-      onMouseDown={stopDragStart}
-      onPointerDown={stopDragStart}
-      onTouchStart={stopDragStart}
-      onKeyDown={stopDragStart}
-      onClick={onComplete}
-    ><Circle size={15} /></button>
-    <div
-      ref={setActivatorNodeRef}
-      className="task-list-main"
-      aria-label={reorderable ? `Reorder ${task.title}` : undefined}
-      {...(reorderable ? attributes : {})}
-    >
+  return <li ref={setNodeRef} className={`reorderable${disabled ? " disabled" : ""}${isDragging ? " dragging" : ""}${isExpanded ? " expanded" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 2 : undefined }} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} {...listeners}>
+    <button className="task-check" type="button" aria-label={`Complete ${task.title}`} title="Complete and remove task" disabled={disabled} onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart} onClick={onComplete}><Circle size={15} /></button>
+    <div ref={setActivatorNodeRef} className="task-list-main" aria-label={`Reorder ${task.title}`} {...attributes}>
       <strong>{task.title}</strong>
       {description && (
         <p
           ref={descriptionRef}
           className={`task-description${isExpanded ? " expanded" : ""}${!isExpanded && canExpand ? " expandable" : ""}`}
           onClick={!isExpanded && canExpand ? onToggleExpand : undefined}
-          onMouseDown={isExpanded ? stopDragStart : undefined}
           onPointerDown={isExpanded ? stopDragStart : undefined}
           onTouchStart={isExpanded ? stopDragStart : undefined}
         >{description}</p>
       )}
       {meta && <span className="task-list-meta">{meta}</span>}
     </div>
-    <span
-      className="task-list-actions"
-      onMouseDown={stopDragStart}
-      onPointerDown={stopDragStart}
-      onTouchStart={stopDragStart}
-      onKeyDown={stopDragStart}
-    >
+    <span className="task-list-actions" onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart}>
       {canExpand && (
         <button
           type="button"
@@ -193,26 +107,23 @@ function SortableTaskRow({ task, projectName, disabled, reorderable = true, expa
   </li>;
 }
 
-function TaskList({ tasks, projects, selectedProjectId, disabled, expandedIds: controlledExpandedIds, onToggleExpand, listRef, onOpen, onComplete, onDelete }: {
+function TaskList({ tasks, empty, projects, selectedProjectId, disabled, listRef, onOpen, onComplete, onDelete }: {
   tasks: PersonalTask[];
+  empty: string;
   projects: TaskProject[];
   selectedProjectId: string | null;
   disabled: boolean;
-  expandedIds?: string[];
-  onToggleExpand?: (taskId: string) => void;
   listRef: RefObject<HTMLUListElement | null>;
   onOpen: (value: TaskDialogValue) => void;
   onComplete: (task: PersonalTask) => void;
   onDelete: (task: PersonalTask) => void;
 }) {
-  const [localExpandedIds, setLocalExpandedIds] = useState<string[]>([]);
-  const expandedIds = controlledExpandedIds ?? localExpandedIds;
+  const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
-  const toggleExpanded = onToggleExpand ?? ((taskId: string) => {
-    setLocalExpandedIds((current) => current.includes(taskId) ? current.filter((id) => id !== taskId) : [...current, taskId]);
-  });
-  if (!tasks.length) return null;
-  const reorderable = tasks.length > 1;
+  const toggleExpanded = (taskId: string) => {
+    setExpandedIds((current) => current.includes(taskId) ? current.filter((id) => id !== taskId) : [...current, taskId]);
+  };
+  if (!tasks.length) return <div className="task-empty"><CheckCircle2 size={30} /><strong>Nothing here</strong><span>{empty}</span></div>;
   return <SortableContext items={tasks.map((task) => `list:${task.id}`)} strategy={verticalListSortingStrategy}>
     <ul ref={listRef} className="task-list">{tasks.map((task) => {
       const ids = taskProjectIds(task);
@@ -226,7 +137,6 @@ function TaskList({ tasks, projects, selectedProjectId, disabled, expandedIds: c
         task={task}
         projectName={projectName}
         disabled={disabled}
-        reorderable={reorderable}
         expanded={expandedIds.includes(task.id)}
         onToggleExpand={() => toggleExpanded(task.id)}
         onOpen={() => onOpen({ task })}
@@ -237,33 +147,18 @@ function TaskList({ tasks, projects, selectedProjectId, disabled, expandedIds: c
   </SortableContext>;
 }
 
-function SortableProjectRow({ project, active, disabled, reorderable = true, onSelect, onEdit, onDelete }: {
+function SortableProjectRow({ project, active, disabled, onSelect, onEdit, onDelete }: {
   project: TaskProject;
   active: boolean;
   disabled: boolean;
-  reorderable?: boolean;
   onSelect: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const dragDisabled = disabled || !reorderable;
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: project.id, disabled: dragDisabled });
-  const stopDragStart = (event: { stopPropagation: () => void }) => event.stopPropagation();
-  const rowClassName = [
-    active ? "selected" : "",
-    reorderable ? "reorderable" : "",
-    isDragging ? "dragging" : "",
-  ].filter(Boolean).join(" ");
-  return <div className={rowClassName || undefined} ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}>
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-current={active ? "page" : undefined}
-      onContextMenu={(event) => { if (!dragDisabled) event.preventDefault(); }}
-      {...(reorderable ? attributes : {})}
-      {...(reorderable ? listeners : {})}
-    ><Folder size={15} /><span title={project.name}>{project.name}</span></button>
-    <span className="tasks-project-actions" onMouseDown={stopDragStart} onPointerDown={stopDragStart} onTouchStart={stopDragStart}>
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: project.id, disabled });
+  return <div className={`${active ? "selected" : ""} reorderable${isDragging ? " dragging" : ""}`} ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}>
+    <button type="button" onClick={onSelect} aria-current={active ? "page" : undefined} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} {...attributes} {...listeners}><Folder size={15} /><span title={project.name}>{project.name}</span></button>
+    <span className="tasks-project-actions" onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()}>
       <button type="button" onClick={onEdit} aria-label={`Edit ${project.name}`} title="Edit project"><Pencil size={12} /></button>
       <button type="button" onClick={onDelete} aria-label={`Delete ${project.name}`} title="Delete project"><Trash2 size={12} /></button>
     </span>
@@ -299,7 +194,6 @@ function TaskWorkspace() {
   const [dataAccountId, setDataAccountId] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [locationReady, setLocationReady] = useState(false);
-  const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [taskDialog, setTaskDialog] = useState<TaskDialogValue | null>(null);
   const [projectDialog, setProjectDialog] = useState<TaskProject | "new" | null>(null);
   const [loadingData, setLoadingData] = useState(true);
@@ -309,23 +203,14 @@ function TaskWorkspace() {
   const requestGeneration = useRef(0);
   const locationRestored = useRef(false);
   const taskListRef = useRef<HTMLUListElement | null>(null);
-  const blockTaskClick = useRef(false);
-  const reorderSeq = useRef(0);
-  const reorderQueue = useRef<Promise<void>>(Promise.resolve());
-  const hadSupersededReorderFailure = useRef(false);
   const taskListModifier = useCallback<Modifier>((args) => restrictTaskListDrag(taskListRef.current, args), []);
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [draggingTask, setDraggingTask] = useState(false);
   const [draggingProject, setDraggingProject] = useState(false);
-  const draggingTask = activeTaskId !== null;
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-
-  const toggleExpanded = useCallback((taskId: string) => {
-    setExpandedIds((current) => current.includes(taskId) ? current.filter((id) => id !== taskId) : [...current, taskId]);
-  }, []);
 
   const authenticatedRequest = useCallback(async <T,>(url: string, options: RequestInit = {}) => {
     const { data: sessionData } = await supabase.auth.getSession();
@@ -426,46 +311,9 @@ function TaskWorkspace() {
 
   async function mutate(url: string, options: RequestInit) {
     setSaving(true); setError("");
-    try {
-      await reorderQueue.current;
-      reorderSeq.current++;
-      setData(await api(url, options));
-      return true;
-    }
+    try { setData(await api(url, options)); return true; }
     catch (failure) { setError(failure instanceof Error ? failure.message : "Could not save changes."); return false; }
     finally { setSaving(false); }
-  }
-
-  async function persistReorder(url: string, payload: unknown) {
-    const seq = ++reorderSeq.current;
-    setError("");
-    let ok = false;
-    const run = reorderQueue.current.then(async () => {
-      try {
-        const next = await api(url, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        hadSupersededReorderFailure.current = false;
-        if (seq === reorderSeq.current) setData(next);
-        ok = true;
-      } catch (failure) {
-        if (seq === reorderSeq.current) {
-          setError(failure instanceof Error ? failure.message : "Could not save changes.");
-        } else {
-          hadSupersededReorderFailure.current = true;
-        }
-      }
-    });
-    reorderQueue.current = run.catch(() => {});
-    await run;
-    if (!ok && seq === reorderSeq.current && hadSupersededReorderFailure.current) {
-      hadSupersededReorderFailure.current = false;
-      void load();
-      return true;
-    }
-    return ok || seq !== reorderSeq.current;
   }
 
   async function createTask(draft: TaskDraft) {
@@ -558,7 +406,7 @@ function TaskWorkspace() {
     const before = data;
     const projects = arrayMove(data.projects, sourceIndex, targetIndex);
     setData({ ...data, projects });
-    const ok = await persistReorder("/api/tasks/projects", { projectIds: projects.map((project) => project.id) });
+    const ok = await mutate("/api/tasks/projects", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectIds: projects.map((project) => project.id) }) });
     if (!ok) setData(before);
   }
 
@@ -580,7 +428,7 @@ function TaskWorkspace() {
     let cursor = 0;
     const tasks = data.tasks.map((task) => visibleIds.has(task.id) ? moved[cursor++] : task);
     setData({ ...data, tasks });
-    const ok = await persistReorder("/api/tasks", { mode: "base", taskIds: tasks.map((task) => task.id) });
+    const ok = await mutate("/api/tasks", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "base", taskIds: tasks.map((task) => task.id) }) });
     if (!ok) setData(before);
   }
 
@@ -589,41 +437,18 @@ function TaskWorkspace() {
   if (loadingData && (!data || dataAccountId !== accountId)) return <section className="task-loading" role="status"><RefreshCw size={20} /> Loading tasks…</section>;
   if (!data || dataAccountId !== accountId) return <section className="task-loading"><p role="alert">{error || "Could not load tasks."}</p><button type="button" onClick={() => void load()}>Retry</button></section>;
 
-  const activeTask = activeTaskId ? visibleTasks.find((task) => task.id === activeTaskId) ?? null : null;
-  const activeTaskProjectName = (() => {
-    if (!activeTask) return "";
-    const ids = taskProjectIds(activeTask);
-    const onlySelectedProject = Boolean(selectedProject?.id) && ids.length === 1 && ids[0] === selectedProject?.id;
-    if (onlySelectedProject) return "";
-    const projectNames = new Map(data.projects.map((project) => [project.id, project.name]));
-    const names = ids.map((id) => projectNames.get(id)).filter((name): name is string => Boolean(name));
-    return names.length > 0 ? names.join(" · ") : "Uncategorized";
-  })();
-
-  return <>
+  return <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[taskListModifier]} onDragStart={() => { setDraggingTask(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => setDraggingTask(false)} onDragEnd={(event) => { setDraggingTask(false); void taskListDragEnd(event); }}>
     <div className="task-layout" data-dragging-task={draggingTask ? "true" : undefined} data-dragging-project={draggingProject ? "true" : undefined}>
       <aside id="page-sidebar" className="places-sidebar tasks-sidebar" aria-label="Task projects">
         <div className="tasks-project-heading"><h2>Projects</h2><button type="button" onClick={() => setProjectDialog("new")} aria-label="Create project" title="Create project"><Plus size={14} /></button></div>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={() => { setDraggingProject(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => setDraggingProject(false)} onDragEnd={(event) => { setDraggingProject(false); void projectDragEnd(event); }}>
           <SortableContext items={data.projects.map((project) => project.id)} strategy={verticalListSortingStrategy}>
-            <div className="tasks-project-list">{data.projects.length === 0 ? <p>No projects yet</p> : data.projects.map((project) => <SortableProjectRow key={project.id} project={project} active={selectedProject?.id === project.id} disabled={saving} reorderable={data.projects.length > 1} onSelect={() => selectProject(project.id)} onEdit={() => setProjectDialog(project)} onDelete={() => void deleteProject(project)} />)}</div>
+            <div className="tasks-project-list">{data.projects.length === 0 ? <p>No projects yet</p> : data.projects.map((project) => <SortableProjectRow key={project.id} project={project} active={selectedProject?.id === project.id} disabled={saving} onSelect={() => selectProject(project.id)} onEdit={() => setProjectDialog(project)} onDelete={() => void deleteProject(project)} />)}</div>
           </SortableContext>
         </DndContext>
       </aside>
 
-      <main
-        className="task-main"
-        onMouseDownCapture={() => { blockTaskClick.current = false; }}
-        onPointerDownCapture={() => { blockTaskClick.current = false; }}
-        onTouchStartCapture={() => { blockTaskClick.current = false; }}
-        onKeyDownCapture={() => { blockTaskClick.current = false; }}
-        onClickCapture={(event) => {
-          if (!blockTaskClick.current || !(event.target instanceof Element) || !event.target.closest(".task-description")) return;
-          event.preventDefault();
-          event.stopPropagation();
-          blockTaskClick.current = false;
-        }}
-      >
+      <main className="task-main">
         <header className="task-header">
           <div>
             <h1>{title}</h1>
@@ -644,44 +469,10 @@ function TaskWorkspace() {
           </form>
         </header>
         {error && <p className="task-error" role="alert">{error}</p>}
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          modifiers={[taskListModifier]}
-          onDragStart={(event) => {
-            blockTaskClick.current = true;
-            setActiveTaskId(String(event.active.id).replace(/^list:/, ""));
-            if (typeof navigator !== "undefined") navigator.vibrate?.(12);
-          }}
-          onDragCancel={() => {
-            blockTaskClick.current = true;
-            setActiveTaskId(null);
-          }}
-          onDragEnd={(event) => {
-            blockTaskClick.current = true;
-            setActiveTaskId(null);
-            void taskListDragEnd(event);
-          }}
-        >
-          <TaskList
-            tasks={visibleTasks}
-            projects={data.projects}
-            selectedProjectId={selectedProject?.id ?? null}
-            disabled={saving}
-            expandedIds={expandedIds}
-            onToggleExpand={toggleExpanded}
-            listRef={taskListRef}
-            onOpen={setTaskDialog}
-            onComplete={(task) => void completeTask(task)}
-            onDelete={(task) => void deleteTask(task)}
-          />
-          <DragOverlay dropAnimation={taskDropAnimation}>
-            {activeTask && <TaskRowOverlay task={activeTask} projectName={activeTaskProjectName} expanded={expandedIds.includes(activeTask.id)} />}
-          </DragOverlay>
-        </DndContext>
+        <TaskList tasks={visibleTasks} empty={selectedProject ? "This project has no tasks." : "No tasks yet."} projects={data.projects} selectedProjectId={selectedProject?.id ?? null} disabled={saving} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
       </main>
     </div>
     {taskDialog && <TaskDialog value={taskDialog} projects={data.projects} busy={saving} error={error} onClose={closeTaskDialog} onDraftChange={rememberTaskDraft} onSave={saveTask} />}
     {projectDialog && <ProjectDialog project={projectDialog === "new" ? undefined : projectDialog} busy={saving} onClose={() => setProjectDialog(null)} onSave={saveProject} />}
-  </>;
+  </DndContext>;
 }
