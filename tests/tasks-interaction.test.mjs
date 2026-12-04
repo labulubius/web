@@ -70,9 +70,11 @@ test("task body is inert and edit, delete, complete stay separate without Import
   assert.doesNotMatch(source, /GripVertical|task-drag-handle|task-important/);
   let stopped = 0;
   const stopEvent = { stopPropagation() { stopped++; } };
+  all.find((n) => n.props.className === "task-check").props.onMouseDown(stopEvent);
   all.find((n) => n.props.className === "task-check").props.onPointerDown(stopEvent);
+  all.find((n) => n.props.className === "task-list-actions").props.onMouseDown(stopEvent);
   all.find((n) => n.props.className === "task-list-actions").props.onPointerDown(stopEvent);
-  assert.equal(stopped, 2, "task actions stop drag activation");
+  assert.equal(stopped, 4, "task actions stop mouse and pointer drag activation");
   for (const action of ["Delete", "Edit", "Complete"]) all.find((n) => n.props["aria-label"]?.startsWith(`${action} ${task.title}`)).props.onClick();
   assert.deepEqual(calls, [["delete", task], ["edit", { task }], ["complete", task]]);
   const actionLabels = all.filter((n) => ["Edit task", "Delete task"].includes(n.props.title)).map((n) => n.props.title);
@@ -314,9 +316,10 @@ test("task rows preview descriptions inline and toggle multi-line descriptions c
   assert.match(expandedP.props.className, /\bexpanded\b/);
   assert.equal(expandedP.props.onClick, undefined, "expanded description allows text selection without collapsing");
   let stopped = 0;
+  expandedP.props.onMouseDown({ stopPropagation() { stopped++; } });
   expandedP.props.onPointerDown({ stopPropagation() { stopped++; } });
   expandedP.props.onTouchStart({ stopPropagation() { stopped++; } });
-  assert.equal(stopped, 2, "expanded description stops drag activation so text stays selectable");
+  assert.equal(stopped, 3, "expanded description stops mouse, pointer, and touch drag activation so text stays selectable");
   const collapseBtn = multiExpanded.find((node) => node.props.className?.includes("task-expand"));
   assert.equal(collapseBtn.props["aria-expanded"], true);
 });
@@ -409,4 +412,10 @@ test("sortable tasks and nav items use CSS.Translate to avoid scaling/distorting
   assert.doesNotMatch(source, /CSS\.Transform\.toString/);
   assert.match(navItems, /CSS\.Translate\.toString\(transform\)/);
   assert.doesNotMatch(navItems, /CSS\.Transform\.toString/);
+});
+
+test("task list suppresses post-drag description clicks and keeps project and task DndContexts separate", () => {
+  assert.match(source, /blockTaskClick\.current = true/);
+  assert.match(source, /event\.target\.closest\("\.task-description"\)/);
+  assert.doesNotMatch(source, /return <DndContext/);
 });

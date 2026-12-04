@@ -34,13 +34,14 @@ export function SortableCategoryRow({
       <button
         className={active ? "active" : ""}
         onClick={onSelect}
+        onContextMenu={(event) => { if (isAdmin) event.preventDefault(); }}
         type="button"
         {...(isAdmin ? attributes : {})}
         {...(isAdmin ? listeners : {})}
       >
         {isAdmin ? <Folder size={16} /> : <LayoutGrid size={16} />}<span>{category.name}</span>
       </button>
-      <span className="category-actions" onPointerDown={(event) => event.stopPropagation()}>
+      <span className="category-actions" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()}>
         <button type="button" disabled={!isAdmin} onClick={onEdit} aria-label={`Edit ${category.name}`}><Pencil size={12} /></button>
         <button type="button" disabled={!isAdmin} onClick={onDelete} aria-label={`Delete ${category.name}`}><Trash2 size={12} /></button>
       </span>
@@ -106,7 +107,7 @@ export function SiteCard({
           </span>
         </div>
       </a>
-      <span className="site-card-actions" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      <span className="site-card-actions" onClick={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
         <button type="button" disabled={!isAdmin} onClick={onEdit} aria-label={`Edit ${site.name}`} title="Edit website"><Pencil size={14} /></button>
         <button type="button" disabled={!isAdmin} onClick={onDelete} aria-label={`Delete ${site.name}`} title="Delete website"><Trash2 size={14} /></button>
       </span>

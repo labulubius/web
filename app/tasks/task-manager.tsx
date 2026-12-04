@@ -76,7 +76,7 @@ function SortableTaskRow({ task, projectName, disabled, expanded, onToggleExpand
   const stopDragStart = (event: { stopPropagation: () => void }) => event.stopPropagation();
 
   return <li ref={setNodeRef} className={`reorderable${disabled ? " disabled" : ""}${isDragging ? " dragging" : ""}${isExpanded ? " expanded" : ""}`} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} {...listeners}>
-    <button className="task-check" type="button" aria-label={`Complete ${task.title}`} title="Complete and remove task" disabled={disabled} onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart} onClick={onComplete}><Circle size={15} /></button>
+    <button className="task-check" type="button" aria-label={`Complete ${task.title}`} title="Complete and remove task" disabled={disabled} onMouseDown={stopDragStart} onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart} onClick={onComplete}><Circle size={15} /></button>
     <div ref={setActivatorNodeRef} className="task-list-main" aria-label={`Reorder ${task.title}`} {...attributes}>
       <strong>{task.title}</strong>
       {description && (
@@ -84,13 +84,14 @@ function SortableTaskRow({ task, projectName, disabled, expanded, onToggleExpand
           ref={descriptionRef}
           className={`task-description${isExpanded ? " expanded" : ""}${!isExpanded && canExpand ? " expandable" : ""}`}
           onClick={!isExpanded && canExpand ? onToggleExpand : undefined}
+          onMouseDown={isExpanded ? stopDragStart : undefined}
           onPointerDown={isExpanded ? stopDragStart : undefined}
           onTouchStart={isExpanded ? stopDragStart : undefined}
         >{description}</p>
       )}
       {meta && <span className="task-list-meta">{meta}</span>}
     </div>
-    <span className="task-list-actions" onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart}>
+    <span className="task-list-actions" onMouseDown={stopDragStart} onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart}>
       {canExpand && (
         <button
           type="button"
@@ -158,7 +159,7 @@ function SortableProjectRow({ project, active, disabled, onSelect, onEdit, onDel
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: project.id, disabled });
   return <div className={`${active ? "selected" : ""} reorderable${isDragging ? " dragging" : ""}`} ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}>
     <button type="button" onClick={onSelect} aria-current={active ? "page" : undefined} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} {...attributes} {...listeners}><Folder size={15} /><span title={project.name}>{project.name}</span></button>
-    <span className="tasks-project-actions" onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()}>
+    <span className="tasks-project-actions" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()}>
       <button type="button" onClick={onEdit} aria-label={`Edit ${project.name}`} title="Edit project"><Pencil size={12} /></button>
       <button type="button" onClick={onDelete} aria-label={`Delete ${project.name}`} title="Delete project"><Trash2 size={12} /></button>
     </span>
@@ -203,6 +204,7 @@ function TaskWorkspace() {
   const requestGeneration = useRef(0);
   const locationRestored = useRef(false);
   const taskListRef = useRef<HTMLUListElement | null>(null);
+  const blockTaskClick = useRef(false);
   const taskListModifier = useCallback<Modifier>((args) => restrictTaskListDrag(taskListRef.current, args), []);
   const [draggingTask, setDraggingTask] = useState(false);
   const [draggingProject, setDraggingProject] = useState(false);
@@ -437,7 +439,7 @@ function TaskWorkspace() {
   if (loadingData && (!data || dataAccountId !== accountId)) return <section className="task-loading" role="status"><RefreshCw size={20} /> Loading tasks…</section>;
   if (!data || dataAccountId !== accountId) return <section className="task-loading"><p role="alert">{error || "Could not load tasks."}</p><button type="button" onClick={() => void load()}>Retry</button></section>;
 
-  return <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[taskListModifier]} onDragStart={() => { setDraggingTask(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => setDraggingTask(false)} onDragEnd={(event) => { setDraggingTask(false); void taskListDragEnd(event); }}>
+  return <>
     <div className="task-layout" data-dragging-task={draggingTask ? "true" : undefined} data-dragging-project={draggingProject ? "true" : undefined}>
       <aside id="page-sidebar" className="places-sidebar tasks-sidebar" aria-label="Task projects">
         <div className="tasks-project-heading"><h2>Projects</h2><button type="button" onClick={() => setProjectDialog("new")} aria-label="Create project" title="Create project"><Plus size={14} /></button></div>
@@ -448,7 +450,19 @@ function TaskWorkspace() {
         </DndContext>
       </aside>
 
-      <main className="task-main">
+      <main
+        className="task-main"
+        onMouseDownCapture={() => { blockTaskClick.current = false; }}
+        onPointerDownCapture={() => { blockTaskClick.current = false; }}
+        onTouchStartCapture={() => { blockTaskClick.current = false; }}
+        onKeyDownCapture={() => { blockTaskClick.current = false; }}
+        onClickCapture={(event) => {
+          if (!blockTaskClick.current || !(event.target instanceof Element) || !event.target.closest(".task-description")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          blockTaskClick.current = false;
+        }}
+      >
         <header className="task-header">
           <div>
             <h1>{title}</h1>
@@ -469,10 +483,12 @@ function TaskWorkspace() {
           </form>
         </header>
         {error && <p className="task-error" role="alert">{error}</p>}
-        <TaskList tasks={visibleTasks} empty={selectedProject ? "This project has no tasks." : "No tasks yet."} projects={data.projects} selectedProjectId={selectedProject?.id ?? null} disabled={saving} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
+        <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[taskListModifier]} onDragStart={() => { blockTaskClick.current = true; setDraggingTask(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => { blockTaskClick.current = true; setDraggingTask(false); }} onDragEnd={(event) => { blockTaskClick.current = true; setDraggingTask(false); void taskListDragEnd(event); }}>
+          <TaskList tasks={visibleTasks} empty={selectedProject ? "This project has no tasks." : "No tasks yet."} projects={data.projects} selectedProjectId={selectedProject?.id ?? null} disabled={saving} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
+        </DndContext>
       </main>
     </div>
     {taskDialog && <TaskDialog value={taskDialog} projects={data.projects} busy={saving} error={error} onClose={closeTaskDialog} onDraftChange={rememberTaskDraft} onSave={saveTask} />}
     {projectDialog && <ProjectDialog project={projectDialog === "new" ? undefined : projectDialog} busy={saving} onClose={() => setProjectDialog(null)} onSave={saveProject} />}
-  </DndContext>;
+  </>;
 }
