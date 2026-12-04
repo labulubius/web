@@ -52,7 +52,7 @@ test("task body is inert and edit, delete, complete stay separate without Import
   const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: { role: "button", tabIndex: 0 }, listeners: { onPointerDown: dragStart, onKeyDown: dragStart }, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
     () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
-    { Transform: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
+    { Translate: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
   );
   const tree = renderRow({ task, projectName: "Uncategorized", disabled: false, expanded: false, onToggleExpand() {}, onOpen: () => calls.push(["edit", { task }]), onDelete: () => calls.push(["delete", task]), onComplete: () => calls.push(["complete", task]) });
   const all = nodes(tree);
@@ -249,7 +249,7 @@ test("task rows show start and due dates independently and omit redundant unsche
   const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: {}, listeners: {}, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
     () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
-    { Transform: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
+    { Translate: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
   );
   for (const [startDate, endDate, expected] of [
     ["2026-10-10", "2026-10-15", "Starts 2026-10-10 · Due 2026-10-15"],
@@ -273,7 +273,7 @@ test("task rows preview descriptions inline and toggle multi-line descriptions c
   const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: {}, listeners: {}, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
     () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
-    { Transform: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
+    { Translate: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
   );
   const noDesc = nodes(renderRow({
     task: { ...task, description: "   " }, projectName: "",
@@ -401,4 +401,12 @@ test("same-account auth rechecks keep the loaded task workspace mounted", () => 
   assert.match(source, /if \(!data \|\| dataAccountId !== accountId\) return <section/);
   assert.match(source, /setDataAccountId\(null\)/);
   assert.match(source, /setTaskDialog\(null\)/);
+});
+
+test("sortable tasks and nav items use CSS.Translate to avoid scaling/distorting text while dragging", () => {
+  const navItems = readFileSync("app/nav/nav-items.tsx", "utf8");
+  assert.match(source, /CSS\.Translate\.toString\(transform\)/);
+  assert.doesNotMatch(source, /CSS\.Transform\.toString/);
+  assert.match(navItems, /CSS\.Translate\.toString\(transform\)/);
+  assert.doesNotMatch(navItems, /CSS\.Transform\.toString/);
 });

@@ -75,7 +75,7 @@ function SortableTaskRow({ task, projectName, disabled, expanded, onToggleExpand
   const meta = [projectName, taskDateLabel(task)].filter(Boolean).join(" · ");
   const stopDragStart = (event: { stopPropagation: () => void }) => event.stopPropagation();
 
-  return <li ref={setNodeRef} className={`reorderable${disabled ? " disabled" : ""}${isDragging ? " dragging" : ""}${isExpanded ? " expanded" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 2 : undefined }} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} {...listeners}>
+  return <li ref={setNodeRef} className={`reorderable${disabled ? " disabled" : ""}${isDragging ? " dragging" : ""}${isExpanded ? " expanded" : ""}`} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} {...listeners}>
     <button className="task-check" type="button" aria-label={`Complete ${task.title}`} title="Complete and remove task" disabled={disabled} onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart} onClick={onComplete}><Circle size={15} /></button>
     <div ref={setActivatorNodeRef} className="task-list-main" aria-label={`Reorder ${task.title}`} {...attributes}>
       <strong>{task.title}</strong>
@@ -156,7 +156,7 @@ function SortableProjectRow({ project, active, disabled, onSelect, onEdit, onDel
   onDelete: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: project.id, disabled });
-  return <div className={`${active ? "selected" : ""} reorderable${isDragging ? " dragging" : ""}`} ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}>
+  return <div className={`${active ? "selected" : ""} reorderable${isDragging ? " dragging" : ""}`} ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}>
     <button type="button" onClick={onSelect} aria-current={active ? "page" : undefined} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} {...attributes} {...listeners}><Folder size={15} /><span title={project.name}>{project.name}</span></button>
     <span className="tasks-project-actions" onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()}>
       <button type="button" onClick={onEdit} aria-label={`Edit ${project.name}`} title="Edit project"><Pencil size={12} /></button>

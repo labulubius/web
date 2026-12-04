@@ -29,7 +29,7 @@ export function SortableCategoryRow({
     <div
       className={`category-row${isAdmin ? " reorderable" : ""}${isDragging ? " dragging" : ""}`}
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
+      style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
     >
       <button
         className={active ? "active" : ""}
@@ -73,7 +73,7 @@ export function SiteCard({
     <article
       className={`site-card${isAdmin ? " admin" : ""}${canReorder ? " reorderable" : ""}${isDragging ? " dragging" : ""}`}
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
+      style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }}
       onContextMenu={(event) => { if (canReorder) event.preventDefault(); }}
       {...(canReorder ? listeners : {})}
     >
