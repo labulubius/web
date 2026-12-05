@@ -58,6 +58,7 @@ function NavWorkspace() {
   const [message, setMessage] = useState("");
   const blockSiteOpen = useRef(false);
   const hasLoadedCategories = useRef(false);
+  const navQueue = useRef<Promise<void>>(Promise.resolve());
   // Keep taps and scrolling separate from sorting on touch screens.
   const [draggingCategory, setDraggingCategory] = useState(false);
   const [draggingSite, setDraggingSite] = useState(false);
@@ -263,13 +264,17 @@ function NavWorkspace() {
 
   async function deleteSite(site: Site) {
     if (!window.confirm(`Delete “${site.name}”?`)) return;
-    try {
-      await requestIconImport("DELETE", site.id);
-      await loadDirectory();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not delete the website and its icon.");
-      await loadDirectory();
-    }
+    setSites((current) => current.filter((item) => item.id !== site.id));
+    const run = navQueue.current.then(async () => {
+      try {
+        await requestIconImport("DELETE", site.id);
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Could not delete the website and its icon.");
+        await loadDirectory();
+      }
+    });
+    navQueue.current = run.catch(() => {});
+    await run;
   }
 
 
@@ -285,29 +290,46 @@ function NavWorkspace() {
     const siteLabel = exclusiveSites.length === 1 ? "website" : "websites";
     if (!window.confirm(`Delete the “${category.name}” group and its ${exclusiveSites.length} exclusive ${siteLabel}? Websites in other groups will be kept.`)) return;
 
-    try {
-      for (const site of sharedPrimarySites) {
-        const nextPrimary = siteCategoryIds(site).find((id) => id !== category.id);
-        if (nextPrimary) {
-          const { error: moveError } = await supabase.from("navigator_sites").update({ category_id: nextPrimary }).eq("id", site.id);
-          if (moveError) throw new Error(moveError.message);
-        }
-      }
-      for (const site of exclusiveSites) await requestIconImport("DELETE", site.id);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not delete all group websites and icons.");
-      await loadDirectory();
-      return;
+    const exclusiveIds = new Set(exclusiveSites.map((site) => site.id));
+    setCategories((current) => current.filter((item) => item.id !== category.id));
+    setSites((current) => current
+      .filter((site) => !exclusiveIds.has(site.id))
+      .map((site) => {
+        const remainingIds = siteCategoryIds(site).filter((id) => id !== category.id);
+        return {
+          ...site,
+          category_id: site.category_id === category.id ? (remainingIds[0] ?? site.category_id) : site.category_id,
+          category_ids: remainingIds,
+        };
+      }));
+    if (categoryId === category.id) {
+      setCategoryId(categories.find((item) => item.id !== category.id)?.id ?? "");
     }
 
-    const { error } = await supabase.from("navigator_categories").delete().eq("id", category.id);
-    if (error) setMessage(`Could not delete the group: ${error.message}`);
-    else {
-      if (categoryId === category.id) {
-        setCategoryId(categories.find((item) => item.id !== category.id)?.id ?? "");
+    const run = navQueue.current.then(async () => {
+      try {
+        for (const site of sharedPrimarySites) {
+          const nextPrimary = siteCategoryIds(site).find((id) => id !== category.id);
+          if (nextPrimary) {
+            const { error: moveError } = await supabase.from("navigator_sites").update({ category_id: nextPrimary }).eq("id", site.id);
+            if (moveError) throw new Error(moveError.message);
+          }
+        }
+        for (const site of exclusiveSites) await requestIconImport("DELETE", site.id);
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Could not delete all group websites and icons.");
+        await loadDirectory();
+        return;
       }
-      await loadDirectory();
-    }
+
+      const { error } = await supabase.from("navigator_categories").delete().eq("id", category.id);
+      if (error) {
+        setMessage(`Could not delete the group: ${error.message}`);
+        await loadDirectory();
+      }
+    });
+    navQueue.current = run.catch(() => {});
+    await run;
   }
 
   async function handleCategoryDragEnd(event: DragEndEvent) {
@@ -319,14 +341,18 @@ function NavWorkspace() {
       .map((category, index) => ({ ...category, sort_order: index }));
 
     setCategories(withOrder);
-    const results = await Promise.all(
-      withOrder.map((category) => supabase.from("navigator_categories").update({ sort_order: category.sort_order }).eq("id", category.id)),
-    );
-    const error = results.find((result) => result.error)?.error;
-    if (error) {
-      setMessage(`Could not reorder groups: ${error.message}`);
-      await loadDirectory();
-    }
+    const run = navQueue.current.then(async () => {
+      const results = await Promise.all(
+        withOrder.map((category) => supabase.from("navigator_categories").update({ sort_order: category.sort_order }).eq("id", category.id)),
+      );
+      const error = results.find((result) => result.error)?.error;
+      if (error) {
+        setMessage(`Could not reorder groups: ${error.message}`);
+        await loadDirectory();
+      }
+    });
+    navQueue.current = run.catch(() => {});
+    await run;
   }
 
   async function handleSiteDragEnd(event: DragEndEvent) {
@@ -347,18 +373,22 @@ function NavWorkspace() {
         category_sort_orders: { ...(site.category_sort_orders ?? {}), [categoryId]: nextOrder },
       };
     }));
-    const results = await Promise.all(
-      reordered.map((site, index) =>
-        supportsMultiCategories
-          ? supabase.from("navigator_site_categories").upsert({ site_id: site.id, category_id: categoryId, sort_order: index }, { onConflict: "site_id,category_id" })
-          : supabase.from("navigator_sites").update({ sort_order: index }).eq("id", site.id)
-      ),
-    );
-    const error = results.find((result) => result.error)?.error;
-    if (error) {
-      setMessage(`Could not reorder websites: ${error.message}`);
-      await loadDirectory();
-    }
+    const run = navQueue.current.then(async () => {
+      const results = await Promise.all(
+        reordered.map((site, index) =>
+          supportsMultiCategories
+            ? supabase.from("navigator_site_categories").upsert({ site_id: site.id, category_id: categoryId, sort_order: index }, { onConflict: "site_id,category_id" })
+            : supabase.from("navigator_sites").update({ sort_order: index }).eq("id", site.id)
+        ),
+      );
+      const error = results.find((result) => result.error)?.error;
+      if (error) {
+        setMessage(`Could not reorder websites: ${error.message}`);
+        await loadDirectory();
+      }
+    });
+    navQueue.current = run.catch(() => {});
+    await run;
   }
 
   function openNewSite() {

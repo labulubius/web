@@ -419,3 +419,12 @@ test("task list suppresses post-drag description clicks and keeps project and ta
   assert.match(source, /event\.target\.closest\("\.task-description"\)/);
   assert.doesNotMatch(source, /return <DndContext/);
 });
+
+test("task workspace queues mutations in background without freezing the list or quick-add controls", () => {
+  assert.match(source, /mutationQueue\.current/);
+  assert.match(source, /applyOptimisticDelete\(url, options\)/);
+  assert.match(source, /reconcileQueuedRequest\(url, options\)/);
+  assert.doesNotMatch(source, /<TaskList[^>]*disabled=\{saving\}/);
+  assert.doesNotMatch(source, /<SortableProjectRow[^>]*disabled=\{saving\}/);
+  assert.doesNotMatch(source, /className="task-header-action primary"[^>]*disabled=\{saving\}/);
+});

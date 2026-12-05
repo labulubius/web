@@ -202,6 +202,9 @@ function TaskWorkspace() {
   const [error, setError] = useState("");
   const accountIdRef = useRef(accountId);
   const requestGeneration = useRef(0);
+  const mutationQueue = useRef<Promise<void>>(Promise.resolve());
+  const mutationSeq = useRef(0);
+  const committedDataRef = useRef<TaskData | null>(null);
   const locationRestored = useRef(false);
   const taskListRef = useRef<HTMLUListElement | null>(null);
   const blockTaskClick = useRef(false);
@@ -238,6 +241,7 @@ function TaskWorkspace() {
     try {
       const next = await api("/api/tasks");
       if (generation === requestGeneration.current && accountIdRef.current === requestedAccountId) {
+        committedDataRef.current = next;
         setData(next);
         setDataAccountId(requestedAccountId);
         if (!locationRestored.current) {
@@ -257,6 +261,8 @@ function TaskWorkspace() {
     requestGeneration.current++;
     const reset = window.setTimeout(() => {
       if (accountIdRef.current !== accountId) return;
+      committedDataRef.current = null;
+      mutationSeq.current++;
       setData(null);
       setDataAccountId(null);
       setLoadingData(true);
@@ -311,11 +317,88 @@ function TaskWorkspace() {
     return () => window.removeEventListener("labulubius:open-task", onOpenTask);
   }, [openTaskById]);
 
+  function reconcileQueuedRequest(url: string, options: RequestInit): RequestInit {
+    const committed = committedDataRef.current;
+    if (!committed || options.method !== "PATCH" || typeof options.body !== "string") return options;
+    try {
+      const parsed = JSON.parse(options.body) as { mode?: string; taskIds?: string[]; projectIds?: string[] };
+      if (url === "/api/tasks" && Array.isArray(parsed.taskIds)) {
+        const liveIds = new Set(committed.tasks.map((item) => item.id));
+        const seen = new Set<string>();
+        const nextIds = parsed.taskIds.filter((id) => {
+          if (!liveIds.has(id) || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        for (const item of committed.tasks) {
+          if (!seen.has(item.id)) nextIds.push(item.id);
+        }
+        return { ...options, body: JSON.stringify({ ...parsed, taskIds: nextIds }) };
+      }
+      if (url === "/api/tasks/projects" && Array.isArray(parsed.projectIds)) {
+        const liveIds = new Set(committed.projects.map((item) => item.id));
+        const seen = new Set<string>();
+        const nextIds = parsed.projectIds.filter((id) => {
+          if (!liveIds.has(id) || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        for (const item of committed.projects) {
+          if (!seen.has(item.id)) nextIds.push(item.id);
+        }
+        return { ...options, body: JSON.stringify({ ...parsed, projectIds: nextIds }) };
+      }
+    } catch {
+      return options;
+    }
+    return options;
+  }
+
+  function applyOptimisticDelete(url: string, options: RequestInit) {
+    if (options.method !== "DELETE") return;
+    const taskMatch = /^\/api\/tasks\/([^/]+)$/.exec(url);
+    if (taskMatch && taskMatch[1] !== "projects") {
+      const targetId = taskMatch[1];
+      setData((current) => current ? { ...current, tasks: current.tasks.filter((item) => item.id !== targetId) } : current);
+      return;
+    }
+    const projectMatch = /^\/api\/tasks\/projects\/([^/]+)$/.exec(url);
+    if (projectMatch) {
+      const targetId = projectMatch[1];
+      setData((current) => {
+        if (!current) return current;
+        const projects = current.projects.filter((item) => item.id !== targetId);
+        const tasks = current.tasks.map((task) => {
+          const nextIds = taskProjectIds(task).filter((id) => id !== targetId);
+          return { ...task, projectId: nextIds[0] ?? null, projectIds: nextIds };
+        });
+        return { ...current, projects, tasks };
+      });
+    }
+  }
+
   async function mutate(url: string, options: RequestInit) {
-    setSaving(true); setError("");
-    try { setData(await api(url, options)); return true; }
-    catch (failure) { setError(failure instanceof Error ? failure.message : "Could not save changes."); return false; }
-    finally { setSaving(false); }
+    const seq = ++mutationSeq.current;
+    setError("");
+    applyOptimisticDelete(url, options);
+    let ok = false;
+    const run = mutationQueue.current.then(async () => {
+      try {
+        const next = await api(url, reconcileQueuedRequest(url, options));
+        committedDataRef.current = next;
+        if (seq === mutationSeq.current) setData(next);
+        ok = true;
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : "Could not save changes.");
+        if (seq === mutationSeq.current && committedDataRef.current) {
+          setData(committedDataRef.current);
+        }
+      }
+    });
+    mutationQueue.current = run.catch(() => {});
+    await run;
+    const isReorder = options.method === "PATCH" && (url === "/api/tasks" || url === "/api/tasks/projects");
+    return ok || (isReorder && seq !== mutationSeq.current);
   }
 
   async function createTask(draft: TaskDraft) {
@@ -323,10 +406,10 @@ function TaskWorkspace() {
   }
 
   async function patchTask(task: PersonalTask, patch: TaskPatch) {
-    const before = data;
-    if (data) setData({ ...data, tasks: data.tasks.map((item) => item.id === task.id ? { ...item, ...patch, updatedAt: new Date().toISOString() } : item) });
+    const before = committedDataRef.current ?? data;
+    setData((current) => current ? { ...current, tasks: current.tasks.map((item) => item.id === task.id ? { ...item, ...patch, updatedAt: new Date().toISOString() } : item) } : current);
     const ok = await mutate(`/api/tasks/${task.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
-    if (!ok && before) setData(before);
+    if (!ok && before && committedDataRef.current) setData(committedDataRef.current);
     return ok;
   }
 
@@ -349,8 +432,13 @@ function TaskWorkspace() {
   }, []);
 
   async function saveTask(draft: TaskDraft) {
-    const ok = taskDialog?.task ? await patchTask(taskDialog.task, draft) : await createTask(draft);
-    if (ok) closeTaskDialog();
+    setSaving(true);
+    try {
+      const ok = taskDialog?.task ? await patchTask(taskDialog.task, draft) : await createTask(draft);
+      if (ok) closeTaskDialog();
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function completeTask(task: PersonalTask) {
@@ -365,20 +453,24 @@ function TaskWorkspace() {
   }
 
   async function saveProject(name: string) {
-    const editing = projectDialog !== "new" && projectDialog;
-    const url = editing ? `/api/tasks/projects/${editing.id}` : "/api/tasks/projects";
-    const ok = await mutate(url, { method: editing ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
-    if (ok) setProjectDialog(null);
+    setSaving(true);
+    try {
+      const editing = projectDialog !== "new" && projectDialog;
+      const url = editing ? `/api/tasks/projects/${editing.id}` : "/api/tasks/projects";
+      const ok = await mutate(url, { method: editing ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      if (ok) setProjectDialog(null);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function deleteProject(project: TaskProject) {
     if (!window.confirm(`Delete project “${project.name}”? Tasks only in this project will become Uncategorized and keep their dates; tasks also in other projects will stay there.`)) return;
     const remaining = data?.projects.filter((item) => item.id !== project.id) ?? [];
+    if (projectId === project.id) setProjectId(remaining[0]?.id ?? null);
+    setProjectDialog(null);
     const ok = await mutate(`/api/tasks/projects/${project.id}`, { method: "DELETE" });
-    if (ok) {
-      setProjectDialog(null);
-      if (projectId === project.id) setProjectId(remaining[0]?.id ?? null);
-    }
+    if (!ok && projectId === project.id) setProjectId(project.id);
   }
 
   async function quickAdd(event: FormEvent<HTMLFormElement>) {
@@ -401,7 +493,7 @@ function TaskWorkspace() {
   }
 
   async function projectDragEnd(event: DragEndEvent) {
-    if (!data || !event.over || event.active.id === event.over.id || saving) return;
+    if (!data || !event.over || event.active.id === event.over.id) return;
     const sourceIndex = data.projects.findIndex((project) => project.id === event.active.id);
     const targetIndex = data.projects.findIndex((project) => project.id === event.over?.id);
     if (sourceIndex < 0 || targetIndex < 0) return;
@@ -418,7 +510,7 @@ function TaskWorkspace() {
     : (data?.tasks ?? []);
 
   async function taskListDragEnd(event: DragEndEvent) {
-    if (!data || !event.over || event.active.id === event.over.id || saving) return;
+    if (!data || !event.over || event.active.id === event.over.id) return;
     const sourceId = String(event.active.id).replace(/^list:/, "");
     const targetId = String(event.over.id).replace(/^list:/, "");
     const sourceIndex = visibleTasks.findIndex((task) => task.id === sourceId);
@@ -445,7 +537,7 @@ function TaskWorkspace() {
         <div className="tasks-project-heading"><h2>Projects</h2><button type="button" onClick={() => setProjectDialog("new")} aria-label="Create project" title="Create project"><Plus size={14} /></button></div>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={() => { setDraggingProject(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => setDraggingProject(false)} onDragEnd={(event) => { setDraggingProject(false); void projectDragEnd(event); }}>
           <SortableContext items={data.projects.map((project) => project.id)} strategy={verticalListSortingStrategy}>
-            <div className="tasks-project-list">{data.projects.length === 0 ? <p>No projects yet</p> : data.projects.map((project) => <SortableProjectRow key={project.id} project={project} active={selectedProject?.id === project.id} disabled={saving} onSelect={() => selectProject(project.id)} onEdit={() => setProjectDialog(project)} onDelete={() => void deleteProject(project)} />)}</div>
+            <div className="tasks-project-list">{data.projects.length === 0 ? <p>No projects yet</p> : data.projects.map((project) => <SortableProjectRow key={project.id} project={project} active={selectedProject?.id === project.id} disabled={false} onSelect={() => selectProject(project.id)} onEdit={() => setProjectDialog(project)} onDelete={() => void deleteProject(project)} />)}</div>
           </SortableContext>
         </DndContext>
       </aside>
@@ -477,14 +569,14 @@ function TaskWorkspace() {
               placeholder={selectedProject ? `Quick add to ${selectedProject.name}…` : "Quick add task…"}
               autoComplete="off"
             />
-            <button className="task-header-action primary" type="submit" disabled={saving} title="Add task">
+            <button className="task-header-action primary" type="submit" title="Add task">
               <Plus size={15} /> Task
             </button>
           </form>
         </header>
         {error && <p className="task-error" role="alert">{error}</p>}
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[taskListModifier]} onDragStart={() => { blockTaskClick.current = true; setDraggingTask(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => { blockTaskClick.current = true; setDraggingTask(false); }} onDragEnd={(event) => { blockTaskClick.current = true; setDraggingTask(false); void taskListDragEnd(event); }}>
-          <TaskList tasks={visibleTasks} empty={selectedProject ? "This project has no tasks." : "No tasks yet."} projects={data.projects} selectedProjectId={selectedProject?.id ?? null} disabled={saving} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
+          <TaskList tasks={visibleTasks} empty={selectedProject ? "This project has no tasks." : "No tasks yet."} projects={data.projects} selectedProjectId={selectedProject?.id ?? null} disabled={false} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
         </DndContext>
       </main>
     </div>
