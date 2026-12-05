@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Compass, Home, Info, Star } from "lucide-react";
+import { Compass, Home, Info, Star } from "lucide-react";
 import Link from "next/link";
 
 export function PlacesSidebar({ active }: { active: string }) {
@@ -13,9 +13,6 @@ export function PlacesSidebar({ active }: { active: string }) {
         </Link>
         <Link className={active === "/nav" ? "selected" : ""} href="/nav">
           <Compass size={16} /> Nav
-        </Link>
-        <Link className={active === "/agents" ? "selected" : ""} href="/agents">
-          <Bot size={16} /> Agents
         </Link>
         <Link className={active === "/about" ? "selected" : ""} href="/about">
           <Info size={16} /> About

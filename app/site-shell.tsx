@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Compass, Home, Info, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react";
+import { Compass, Home, Info, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { GlobalSearch } from "./global-search/global-search";
@@ -30,7 +30,6 @@ function readSidebarCollapsed(page: string): boolean {
 const navigation = [
   { href: "/", label: "Home", icon: Home },
   { href: "/nav", label: "Nav", icon: Compass },
-  { href: "/agents", label: "Agents", icon: Bot },
   { href: "/about", label: "About", icon: Info },
 ];
 

@@ -62,7 +62,6 @@ function sizedIcon(html, name, size) {
 test("main navigation and Places render the same five icons, labels and destinations", () => {
   const expected = [
     ["/", "Home", "house"], ["/nav", "Nav", "compass"],
-    ["/agents", "Agents", "bot"],
     ["/about", "About", "info"],
   ];
   for (const [html, size] of [[shell(), 18], [renderToStaticMarkup(createElement(PlacesSidebar, { active: "/about" })), 16]]) {
