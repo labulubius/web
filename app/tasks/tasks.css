@@ -67,9 +67,6 @@
 .task-list-actions button:hover { border-color: var(--accent); color: var(--text); }
 .task-list-actions button:disabled { cursor: wait; opacity: .5; }
 .task-list-actions button:last-child:hover { border-color: var(--negative); color: var(--negative); }
-.task-empty { align-items: center; border: 1px dashed var(--separator); border-radius: 5px; color: var(--text-muted); display: flex; flex-direction: column; font-size: 12px; gap: 6px; margin-top: 0; padding: 54px 20px; text-align: center; }
-.task-empty svg { color: var(--positive); }
-.task-empty strong { color: var(--text); font-size: 13px; }
 
 .task-dialog { width: min(560px, 100%); }
 .task-form-primary, .task-form-row { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

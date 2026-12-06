@@ -3,7 +3,7 @@
 import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, type Modifier, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CheckCircle2, ChevronDown, Circle, Folder, Home, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, Circle, Folder, Home, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { FormEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OwnerGate } from "../owner-access";
 import { useSiteAuth } from "../site-auth";
@@ -108,9 +108,8 @@ function SortableTaskRow({ task, projectName, disabled, expanded, onToggleExpand
   </li>;
 }
 
-function TaskList({ tasks, empty, projects, selectedProjectId, disabled, listRef, onOpen, onComplete, onDelete }: {
+function TaskList({ tasks, projects, selectedProjectId, disabled, listRef, onOpen, onComplete, onDelete }: {
   tasks: PersonalTask[];
-  empty: string;
   projects: TaskProject[];
   selectedProjectId: string | null;
   disabled: boolean;
@@ -124,7 +123,7 @@ function TaskList({ tasks, empty, projects, selectedProjectId, disabled, listRef
   const toggleExpanded = (taskId: string) => {
     setExpandedIds((current) => current.includes(taskId) ? current.filter((id) => id !== taskId) : [...current, taskId]);
   };
-  if (!tasks.length) return <div className="task-empty"><CheckCircle2 size={30} /><strong>Nothing here</strong><span>{empty}</span></div>;
+  if (!tasks.length) return null;
   return <SortableContext items={tasks.map((task) => `list:${task.id}`)} strategy={verticalListSortingStrategy}>
     <ul ref={listRef} className="task-list">{tasks.map((task) => {
       const ids = taskProjectIds(task);
@@ -576,7 +575,7 @@ function TaskWorkspace() {
         </header>
         {error && <p className="task-error" role="alert">{error}</p>}
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[taskListModifier]} onDragStart={() => { blockTaskClick.current = true; setDraggingTask(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => { blockTaskClick.current = true; setDraggingTask(false); }} onDragEnd={(event) => { blockTaskClick.current = true; setDraggingTask(false); void taskListDragEnd(event); }}>
-          <TaskList tasks={visibleTasks} empty={selectedProject ? "This project has no tasks." : "No tasks yet."} projects={data.projects} selectedProjectId={selectedProject?.id ?? null} disabled={false} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
+          <TaskList tasks={visibleTasks} projects={data.projects} selectedProjectId={selectedProject?.id ?? null} disabled={false} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
         </DndContext>
       </main>
     </div>

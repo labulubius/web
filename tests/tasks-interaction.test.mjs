@@ -82,15 +82,14 @@ test("task body is inert and edit, delete, complete stay separate without Import
   assert.equal(all.find((n) => n.props.className === "task-check").props.disabled, false, "complete stays clickable while idle");
   const busy = nodes(renderRow({ task, projectName: "Uncategorized", disabled: true, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {} }));
   assert.equal(busy.find((n) => n.props.className === "task-check").props.disabled, true, "complete is locked while a save is in flight");
-  const renderList = new Function("h", "useState", "CheckCircle2", "SortableContext", "SortableTaskRow", "verticalListSortingStrategy", "taskProjectIds", `${compile(list)}; return TaskList;`)(
-    h, (initial) => [typeof initial === "function" ? initial() : initial, () => {}], "check", "sortable-context", "sortable-row", "vertical", taskProjectIds,
+  const renderList = new Function("h", "useState", "SortableContext", "SortableTaskRow", "verticalListSortingStrategy", "taskProjectIds", `${compile(list)}; return TaskList;`)(
+    h, (initial) => [typeof initial === "function" ? initial() : initial, () => {}], "sortable-context", "sortable-row", "vertical", taskProjectIds,
   );
-  assert.ok(nodes(renderList({ tasks: [], projects: [], selectedProjectId: null, empty: "Empty" })).some((n) => n.props.className === "task-empty"));
+  assert.equal(renderList({ tasks: [], projects: [], selectedProjectId: null }), null, "empty task list renders nothing");
   const singleList = nodes(renderList({
     tasks: [{ ...task, projectId: "p1", projectIds: ["p1"] }],
     projects: [{ id: "p1", name: "Course" }, { id: "p2", name: "Work" }],
     selectedProjectId: "p1",
-    empty: "Empty",
     disabled: false,
     listRef: { current: null },
     onOpen() {},
@@ -102,7 +101,6 @@ test("task body is inert and edit, delete, complete stay separate without Import
     tasks: [{ ...task, projectId: "p1", projectIds: ["p1", "p2"] }],
     projects: [{ id: "p1", name: "Course" }, { id: "p2", name: "Work" }],
     selectedProjectId: "p1",
-    empty: "Empty",
     disabled: false,
     listRef: { current: null },
     onOpen() {},
