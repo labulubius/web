@@ -51,14 +51,12 @@ export function SortableCategoryRow({
 
 export function SiteCard({
   site,
-  categoryLabel,
   isAdmin,
   canReorder,
   onEdit,
   onDelete,
 }: {
   site: Site;
-  categoryLabel: string;
   isAdmin: boolean;
   canReorder: boolean;
   onEdit: () => void;
@@ -103,7 +101,6 @@ export function SiteCard({
           <span className="site-card-copy">
             <strong>{site.name}</strong>
             <small>{site.description || site.url}</small>
-            <em>{categoryLabel || "Uncategorized"}</em>
           </span>
         </div>
       </a>

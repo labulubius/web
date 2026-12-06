@@ -54,7 +54,7 @@ test("task body is inert and edit, delete, complete stay separate without Import
     () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
     { Translate: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
   );
-  const tree = renderRow({ task, projectName: "Uncategorized", disabled: false, expanded: false, onToggleExpand() {}, onOpen: () => calls.push(["edit", { task }]), onDelete: () => calls.push(["delete", task]), onComplete: () => calls.push(["complete", task]) });
+  const tree = renderRow({ task, disabled: false, expanded: false, onToggleExpand() {}, onOpen: () => calls.push(["edit", { task }]), onDelete: () => calls.push(["delete", task]), onComplete: () => calls.push(["complete", task]) });
   const all = nodes(tree);
   const body = all.find((n) => n.props.className === "task-list-main");
   assert.equal(body.tag, "div");
@@ -80,34 +80,21 @@ test("task body is inert and edit, delete, complete stay separate without Import
   const actionLabels = all.filter((n) => ["Edit task", "Delete task"].includes(n.props.title)).map((n) => n.props.title);
   assert.deepEqual(actionLabels, ["Edit task", "Delete task"]);
   assert.equal(all.find((n) => n.props.className === "task-check").props.disabled, false, "complete stays clickable while idle");
-  const busy = nodes(renderRow({ task, projectName: "Uncategorized", disabled: true, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {} }));
+  const busy = nodes(renderRow({ task, disabled: true, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {} }));
   assert.equal(busy.find((n) => n.props.className === "task-check").props.disabled, true, "complete is locked while a save is in flight");
-  const renderList = new Function("h", "useState", "SortableContext", "SortableTaskRow", "verticalListSortingStrategy", "taskProjectIds", `${compile(list)}; return TaskList;`)(
-    h, (initial) => [typeof initial === "function" ? initial() : initial, () => {}], "sortable-context", "sortable-row", "vertical", taskProjectIds,
+  const renderList = new Function("h", "useState", "SortableContext", "SortableTaskRow", "verticalListSortingStrategy", `${compile(list)}; return TaskList;`)(
+    h, (initial) => [typeof initial === "function" ? initial() : initial, () => {}], "sortable-context", "sortable-row", "vertical",
   );
-  assert.equal(renderList({ tasks: [], projects: [], selectedProjectId: null }), null, "empty task list renders nothing");
-  const singleList = nodes(renderList({
-    tasks: [{ ...task, projectId: "p1", projectIds: ["p1"] }],
-    projects: [{ id: "p1", name: "Course" }, { id: "p2", name: "Work" }],
-    selectedProjectId: "p1",
-    disabled: false,
-    listRef: { current: null },
-    onOpen() {},
-    onComplete() {},
-    onDelete() {},
-  }));
-  assert.equal(singleList.find((n) => n.tag === "sortable-row").props.projectName, "");
+  assert.equal(renderList({ tasks: [] }), null, "empty task list renders nothing");
   const multiList = nodes(renderList({
     tasks: [{ ...task, projectId: "p1", projectIds: ["p1", "p2"] }],
-    projects: [{ id: "p1", name: "Course" }, { id: "p2", name: "Work" }],
-    selectedProjectId: "p1",
     disabled: false,
     listRef: { current: null },
     onOpen() {},
     onComplete() {},
     onDelete() {},
   }));
-  assert.equal(multiList.find((n) => n.tag === "sortable-row").props.projectName, "Course · Work");
+  assert.equal("projectName" in multiList.find((n) => n.tag === "sortable-row").props, false);
 });
 
 const dialogSource = readFileSync("app/tasks/task-dialogs.tsx", "utf8");
@@ -275,13 +262,13 @@ test("task rows show start and due dates independently and omit redundant unsche
     [null, "2026-10-15", "Due 2026-10-15"],
   ]) {
     const tree = renderRow({
-      task: { ...task, startDate, endDate }, projectName: "",
+      task: { ...task, startDate, endDate },
       disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
     });
     assert.ok(nodes(tree).some((node) => node.tag === "span" && node.props.className === "task-list-meta" && node.children.includes(expected)), expected);
   }
   const cleanTree = renderRow({
-    task: { ...task, startDate: null, endDate: null }, projectName: "",
+    task: { ...task, startDate: null, endDate: null },
     disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
   });
   assert.ok(!nodes(cleanTree).some((node) => node.props.className === "task-list-meta"));
@@ -294,14 +281,14 @@ test("task rows preview descriptions inline and toggle multi-line descriptions c
     { Translate: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
   );
   const noDesc = nodes(renderRow({
-    task: { ...task, description: "   " }, projectName: "",
+    task: { ...task, description: "   " },
     disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
   }));
   assert.ok(!noDesc.some((node) => node.tag === "p"));
   assert.ok(!noDesc.some((node) => node.props.className?.includes("task-expand")));
 
   const shortDesc = nodes(renderRow({
-    task: { ...task, description: "Short note" }, projectName: "",
+    task: { ...task, description: "Short note" },
     disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
   }));
   const shortP = shortDesc.find((node) => node.tag === "p");
@@ -311,7 +298,7 @@ test("task rows preview descriptions inline and toggle multi-line descriptions c
 
   let toggled = 0;
   const multiCollapsed = nodes(renderRow({
-    task: { ...task, description: "Line 1\nLine 2" }, projectName: "",
+    task: { ...task, description: "Line 1\nLine 2" },
     disabled: false, expanded: false, onToggleExpand: () => toggled++, onOpen() {}, onComplete() {}, onDelete() {},
   }));
   const collapsedP = multiCollapsed.find((node) => node.tag === "p");
@@ -323,7 +310,7 @@ test("task rows preview descriptions inline and toggle multi-line descriptions c
   assert.equal(toggled, 2);
 
   const multiExpanded = nodes(renderRow({
-    task: { ...task, description: "Line 1\nLine 2" }, projectName: "",
+    task: { ...task, description: "Line 1\nLine 2" },
     disabled: false, expanded: true, onToggleExpand: () => toggled++, onOpen() {}, onComplete() {}, onDelete() {},
   }));
   const expandedLi = multiExpanded.find((node) => node.tag === "li");

@@ -481,7 +481,6 @@ function NavWorkspace() {
                   <SiteCard
                     key={site.id}
                     site={site}
-                    categoryLabel={siteCategoryIds(site).map((id) => categories.find((item) => item.id === id)?.name).filter(Boolean).join(" · ")}
                     isAdmin={isAdmin}
                     canReorder={canReorderSites}
                     onEdit={() => { setEditingSite(site); setMessage(""); setDialog("site"); }}
