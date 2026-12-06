@@ -102,8 +102,13 @@ export function searchTasks(
 
   return ranked.slice(0, limit).map(({ task, primaryProjectId, projectLabel }) => {
     const parts = [projectLabel];
-    if (task.endDate) parts.push(`Due ${task.endDate}`);
-    else if (task.startDate) parts.push(`Starts ${task.startDate}`);
+    if (task.startDate && task.endDate) {
+      parts.push(task.startDate === task.endDate ? task.startDate : `${task.startDate} – ${task.endDate}`);
+    } else if (task.endDate) {
+      parts.push(`Due ${task.endDate}`);
+    } else if (task.startDate) {
+      parts.push(`Starts ${task.startDate}`);
+    }
     return {
       kind: "task",
       id: `task:${task.id}`,

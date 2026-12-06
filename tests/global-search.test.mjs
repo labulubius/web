@@ -133,7 +133,7 @@ test("task search matches title, description, all assigned project names and dat
   assert.deepEqual(titles(searchTasks(tasks, projects, "course")), ["Submit report", "Review report"]);
   assert.deepEqual(titles(searchTasks(tasks, projects, "personal")), ["Buy milk", "Submit report"]);
   assert.deepEqual(titles(searchTasks(tasks, projects, "2026-12-10")), ["Buy milk"]);
-  assert.equal(searchTasks(tasks, projects, "submit")[0].detail, "Course · Personal · Due 2026-12-05");
+  assert.equal(searchTasks(tasks, projects, "submit")[0].detail, "Course · Personal · 2026-12-01 – 2026-12-05");
   const many = Array.from({ length: TASK_RESULT_LIMIT + 3 }, (_, i) => ({ ...tasks[0], id: `m${i}`, title: `Task ${i}` }));
   assert.equal(searchTasks(many, projects, "task").length, TASK_RESULT_LIMIT);
 });

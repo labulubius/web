@@ -129,12 +129,20 @@ export function TaskDialog({ value, projects, busy, error, onClose, onDraftChang
     };
   }, [task, value.defaults, value.draft]);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>(initial.projectIds ?? []);
+  const hasDistinctRange = Boolean(initial.startDate && initial.endDate && initial.startDate !== initial.endDate);
+  const singleInitialDate = initial.endDate ?? initial.startDate ?? "";
+  const [rangeMode, setRangeMode] = useState<boolean>(hasDistinctRange);
+  const [startDate, setStartDate] = useState<string>(hasDistinctRange ? (initial.startDate ?? "") : singleInitialDate);
+  const [endDate, setEndDate] = useState<string>(hasDistinctRange ? (initial.endDate ?? "") : singleInitialDate);
 
-  function readDraft(formElement: HTMLFormElement, overrideProjectIds?: string[]): TaskDraft {
+  function readDraft(
+    formElement: HTMLFormElement,
+    overrides?: { projectIds?: string[]; rangeMode?: boolean; startDate?: string; endDate?: string },
+  ): TaskDraft {
     const form = new FormData(formElement);
     let projectIds: string[];
-    if (overrideProjectIds !== undefined) {
-      projectIds = overrideProjectIds;
+    if (overrides?.projectIds !== undefined) {
+      projectIds = overrides.projectIds;
     } else {
       const fromAll = typeof form.getAll === "function"
         ? form.getAll("projectIds").map((item) => String(item)).filter(Boolean)
@@ -143,8 +151,17 @@ export function TaskDialog({ value, projects, busy, error, onClose, onDraftChang
       projectIds = fromAll.length > 0 ? [...new Set(fromAll)] : fallback ? [fallback] : [];
     }
     const projectId = projectIds[0] ?? null;
-    const enteredStart = String(form.get("startDate") ?? "") || null;
-    const enteredEnd = String(form.get("endDate") ?? "") || null;
+    const isRange = overrides?.rangeMode ?? rangeMode;
+    let enteredStart: string | null;
+    let enteredEnd: string | null;
+    if (isRange) {
+      enteredStart = (overrides?.startDate !== undefined ? overrides.startDate : String(form.get("startDate") ?? "")) || null;
+      enteredEnd = (overrides?.endDate !== undefined ? overrides.endDate : String(form.get("endDate") ?? "")) || null;
+    } else {
+      const single = (overrides?.startDate !== undefined ? overrides.startDate : String(form.get("date") ?? "")) || null;
+      enteredStart = single;
+      enteredEnd = single;
+    }
     return {
       title: String(form.get("title") ?? ""),
       description: String(form.get("description") ?? ""),
@@ -162,7 +179,35 @@ export function TaskDialog({ value, projects, busy, error, onClose, onDraftChang
       ? selectedProjectIds.filter((item) => item !== id)
       : [...selectedProjectIds, id];
     setSelectedProjectIds(nextIds);
-    if (formRef.current) onDraftChange?.(readDraft(formRef.current, nextIds));
+    if (formRef.current) onDraftChange?.(readDraft(formRef.current, { projectIds: nextIds }));
+  }
+
+  function updateSingleDate(next: string) {
+    setStartDate(next);
+    setEndDate(next);
+    if (formRef.current) onDraftChange?.(readDraft(formRef.current, { rangeMode: false, startDate: next, endDate: next }));
+  }
+
+  function updateRangeDates(nextStart: string, nextEnd: string) {
+    setStartDate(nextStart);
+    setEndDate(nextEnd);
+    if (formRef.current) onDraftChange?.(readDraft(formRef.current, { rangeMode: true, startDate: nextStart, endDate: nextEnd }));
+  }
+
+  function switchToRange() {
+    const nextStart = startDate;
+    const nextEnd = "";
+    setRangeMode(true);
+    setEndDate(nextEnd);
+    if (formRef.current) onDraftChange?.(readDraft(formRef.current, { rangeMode: true, startDate: nextStart, endDate: nextEnd }));
+  }
+
+  function switchToSingleDay() {
+    const collapsed = startDate || endDate;
+    setRangeMode(false);
+    setStartDate(collapsed);
+    setEndDate(collapsed);
+    if (formRef.current) onDraftChange?.(readDraft(formRef.current, { rangeMode: false, startDate: collapsed, endDate: collapsed }));
   }
 
   function changeDraft(event: FormEvent<HTMLFormElement>) {
@@ -187,10 +232,22 @@ export function TaskDialog({ value, projects, busy, error, onClose, onDraftChang
         />
       </div>
       <label>Description<textarea name="description" maxLength={300} rows={3} defaultValue={initial.description} /></label>
-      <div className="task-form-row">
-        <label>Start date<input name="startDate" type="date" defaultValue={initial.startDate ?? ""} /></label>
-        <label>Due date<input name="endDate" type="date" defaultValue={initial.endDate ?? ""} /></label>
-      </div>
+      {rangeMode ? <div className="task-date-section">
+        <div className="task-date-header">
+          <span>Date range</span>
+          <button type="button" className="task-date-toggle" disabled={busy} onClick={switchToSingleDay}>Single day</button>
+        </div>
+        <div className="task-form-row">
+          <label>Start date<input name="startDate" type="date" value={startDate} disabled={busy} onChange={(event) => updateRangeDates(event.target.value, endDate)} /></label>
+          <label>Due date<input name="endDate" type="date" value={endDate} min={startDate || undefined} disabled={busy} onChange={(event) => updateRangeDates(startDate, event.target.value)} /></label>
+        </div>
+      </div> : <div className="task-date-section">
+        <div className="task-date-header">
+          <label htmlFor="task-single-date">Date</label>
+          <button type="button" className="task-date-toggle" disabled={busy} onClick={switchToRange}>+ Date range</button>
+        </div>
+        <input id="task-single-date" name="date" type="date" value={startDate} disabled={busy} onChange={(event) => updateSingleDate(event.target.value)} />
+      </div>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <footer className="task-dialog-footer">
         <span className="task-dialog-spacer" />

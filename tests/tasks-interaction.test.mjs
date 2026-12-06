@@ -140,7 +140,7 @@ const renderMultiSelect = (openState) => new Function("h", "useEffect", "useRef"
 );
 
 for (const editing of [false, true]) {
-  test(`${editing ? "edit" : "new"} uses the same description and multi-project fields`, async () => {
+  test(`${editing ? "edit" : "new"} uses description, multi-project, and single-day vs range dates`, async () => {
     const calls = [];
     const value = editing ? { task: { ...task, description: "Existing description", startDate: "2026-10-10", endDate: "2026-10-15" } } : {};
     const tree = renderDialog({ value, projects: [], busy: false, onClose() {}, onSave: async (draft) => calls.push(draft) });
@@ -150,19 +150,37 @@ for (const editing of [false, true]) {
     assert.equal(description.props.rows, 3);
     assert.equal(description.props.maxLength, 300);
     assert.equal(description.props.defaultValue, editing ? "Existing description" : "");
-    assert.equal(all.filter((n) => n.props.type === "date").length, 2);
+    assert.equal(all.filter((n) => n.props.type === "date").length, editing ? 2 : 1);
     const form = all.find((n) => n.tag === "form");
-    form.props.onSubmit({ preventDefault() {}, currentTarget: { title: "New title", description: "New description", projectIds: ["p1", "p2"], startDate: "2026-10-10", endDate: "2026-10-15" } });
+    form.props.onSubmit({
+      preventDefault() {},
+      currentTarget: editing
+        ? { title: "New title", description: "New description", projectIds: ["p1", "p2"], startDate: "2026-10-10", endDate: "2026-10-15" }
+        : { title: "New title", description: "New description", projectIds: ["p1", "p2"], date: "2026-10-10" },
+    });
     await Promise.resolve();
-    assert.deepEqual(calls, [{ title: "New title", description: "New description", projectId: "p1", projectIds: ["p1", "p2"], startDate: "2026-10-10", endDate: "2026-10-15" }]);
+    assert.deepEqual(calls, [{
+      title: "New title",
+      description: "New description",
+      projectId: "p1",
+      projectIds: ["p1", "p2"],
+      startDate: "2026-10-10",
+      endDate: editing ? "2026-10-15" : "2026-10-10",
+    }]);
   });
 }
 
-test("task dialog saves a start date or due date without filling the other", async () => {
+test("task dialog defaults to single date and expands to range when task spans multiple days", async () => {
+  const singleTree = renderDialog({ value: { task: { ...task, startDate: "2026-11-04", endDate: "2026-11-04" } }, projects: [], busy: false, onClose() {}, onSave() {} });
+  const singleNodes = nodes(singleTree);
+  assert.equal(singleNodes.filter((n) => n.props.type === "date").length, 1);
+  assert.equal(singleNodes.find((n) => n.props.name === "date").props.value, "2026-11-04");
+  assert.ok(singleNodes.some((n) => n.props.className === "task-date-toggle" && n.children.includes("+ Date range")));
+
   for (const [startDate, endDate] of [["", "2026-11-04"], ["2026-11-03", ""]]) {
     const calls = [];
-    const tree = renderDialog({ value: {}, projects: [], busy: false, onClose() {}, onSave: async (draft) => calls.push(draft) });
-    const form = nodes(tree).find((node) => node.tag === "form");
+    const rangeTree = renderDialog({ value: { task: { ...task, startDate: "2026-10-10", endDate: "2026-10-15" } }, projects: [], busy: false, onClose() {}, onSave: async (draft) => calls.push(draft) });
+    const form = nodes(rangeTree).find((node) => node.tag === "form");
     form.props.onSubmit({ preventDefault() {}, currentTarget: { title: "Task", description: "", projectIds: [], startDate, endDate } });
     await Promise.resolve();
     assert.deepEqual(calls, [{ title: "Task", description: "", projectId: null, projectIds: [], startDate: startDate || null, endDate: endDate || null }]);
@@ -176,16 +194,16 @@ test("task dialog keeps saving and errors accessible", () => {
   assert.ok(nodes(tree).some((n) => n.props.role === "alert" && n.children.includes("Cannot save")));
 });
 
-test("task dialog reports unsubmitted field changes without normalizing dates", () => {
+test("task dialog reports unsubmitted field changes in single-day and range modes", () => {
   const drafts = [];
   const tree = renderDialog({ value: {}, projects: [], busy: false, onClose() {}, onSave() {}, onDraftChange: (draft) => drafts.push(draft) });
   const form = nodes(tree).find((node) => node.tag === "form");
-  const fields = { title: "Draft title", description: "Draft description", projectIds: ["project-1"], startDate: "", endDate: "2026-11-04" };
+  const fields = { title: "Draft title", description: "Draft description", projectIds: ["project-1"], date: "2026-11-04" };
   form.props.onInput({ currentTarget: fields });
   form.props.onChange({ currentTarget: fields });
   assert.deepEqual(drafts, [
-    { title: "Draft title", description: "Draft description", projectId: "project-1", projectIds: ["project-1"], startDate: null, endDate: "2026-11-04" },
-    { title: "Draft title", description: "Draft description", projectId: "project-1", projectIds: ["project-1"], startDate: null, endDate: "2026-11-04" },
+    { title: "Draft title", description: "Draft description", projectId: "project-1", projectIds: ["project-1"], startDate: "2026-11-04", endDate: "2026-11-04" },
+    { title: "Draft title", description: "Draft description", projectId: "project-1", projectIds: ["project-1"], startDate: "2026-11-04", endDate: "2026-11-04" },
   ]);
 });
 
@@ -202,17 +220,16 @@ test("a remounted task dialog prefers its in-memory draft over saved task values
   const all = nodes(tree);
   assert.equal(all.find((node) => node.props.name === "title").props.defaultValue, draft.title);
   assert.equal(all.find((node) => node.props.name === "description").props.defaultValue, draft.description);
-  assert.equal(all.find((node) => node.props.name === "startDate").props.defaultValue, draft.startDate);
-  assert.equal(all.find((node) => node.props.name === "endDate").props.defaultValue, draft.endDate);
+  assert.equal(all.find((node) => node.props.name === "startDate").props.value, draft.startDate);
+  assert.equal(all.find((node) => node.props.name === "endDate").props.value, draft.endDate);
 });
 
-test("a remounted task dialog keeps a cleared start date empty", () => {
+test("a remounted task dialog keeps a cleared single date empty", () => {
   const saved = { ...task, startDate: "2026-10-10", endDate: "2026-10-15" };
-  const draft = { title: "Task", description: "", projectId: null, projectIds: [], startDate: null, endDate: "2026-11-04" };
+  const draft = { title: "Task", description: "", projectId: null, projectIds: [], startDate: null, endDate: null };
   const tree = renderDialog({ value: { task: saved, draft }, projects: [], busy: false, onClose() {}, onSave() {} });
   const all = nodes(tree);
-  assert.equal(all.find((node) => node.props.name === "startDate").props.defaultValue, "");
-  assert.equal(all.find((node) => node.props.name === "endDate").props.defaultValue, "2026-11-04");
+  assert.equal(all.find((node) => node.props.name === "date").props.value, "");
 });
 
 for (const selectedProject of [{ id: "project-1", name: "Course" }, null]) {
@@ -252,7 +269,8 @@ test("task rows show start and due dates independently and omit redundant unsche
     { Translate: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
   );
   for (const [startDate, endDate, expected] of [
-    ["2026-10-10", "2026-10-15", "Starts 2026-10-10 · Due 2026-10-15"],
+    ["2026-10-10", "2026-10-10", "2026-10-10"],
+    ["2026-10-10", "2026-10-15", "2026-10-10 – 2026-10-15"],
     ["2026-10-10", null, "Starts 2026-10-10"],
     [null, "2026-10-15", "Due 2026-10-15"],
   ]) {

@@ -70,6 +70,12 @@
 
 .task-dialog { width: min(560px, 100%); }
 .task-form-primary, .task-form-row { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.task-date-section { display: flex; flex-direction: column; gap: 5px; }
+.task-date-header { align-items: center; display: flex; gap: 8px; justify-content: space-between; }
+.task-date-header > span { color: var(--text); font-size: 11px; }
+.task-date-toggle { background: transparent; border: 0; border-radius: 3px; color: var(--link); cursor: pointer; font: inherit; font-size: 11px; padding: 1px 4px; }
+.task-date-toggle:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.task-date-toggle:disabled { cursor: wait; opacity: .55; }
 .breeze-dialog form > footer.task-dialog-footer { align-items: center; }
 .task-dialog-spacer { flex: 1; }
 .sr-only { height: 1px; margin: -1px; overflow: hidden; padding: 0; position: absolute; width: 1px; clip: rect(0, 0, 0, 0); white-space: nowrap; }

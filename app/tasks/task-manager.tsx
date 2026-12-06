@@ -30,9 +30,14 @@ function restrictTaskListDrag(list: HTMLUListElement | null, { active, draggingN
 }
 
 function taskDateLabel(task: PersonalTask) {
-  const start = task.startDate ? "Starts " + shortDate(task.startDate) : "";
-  const due = task.endDate ? "Due " + shortDate(task.endDate) : "";
-  return [start, due].filter(Boolean).join(" · ");
+  if (task.startDate && task.endDate) {
+    return task.startDate === task.endDate
+      ? shortDate(task.startDate)
+      : `${shortDate(task.startDate)} – ${shortDate(task.endDate)}`;
+  }
+  if (task.startDate) return `Starts ${shortDate(task.startDate)}`;
+  if (task.endDate) return `Due ${shortDate(task.endDate)}`;
+  return "";
 }
 
 function SortableTaskRow({ task, projectName, disabled, expanded, onToggleExpand, onOpen, onComplete, onDelete }: {
