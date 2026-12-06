@@ -160,10 +160,11 @@ function NavWorkspace() {
       },
       body: JSON.stringify({ siteId, sourceUrl }),
     });
+    const result = await response.json().catch(() => null) as { error?: string; iconUrl?: string | null } | null;
     if (!response.ok) {
-      const result = await response.json().catch(() => null) as { error?: string } | null;
       throw new Error(result?.error ?? "Could not store the website icon.");
     }
+    return result;
   }
 
   async function handleSiteSave(event: FormEvent<HTMLFormElement>) {
@@ -192,6 +193,7 @@ function NavWorkspace() {
       description: String(form.get("description") ?? "").trim(),
       category_id: primaryCategoryId,
     };
+    await navQueue.current;
     const categorySiteCount = sites.filter((site) => siteCategoryIds(site).includes(primaryCategoryId)).length;
     const siteValues = editingSite && editingSite.category_id !== primaryCategoryId
       ? { ...values, sort_order: categorySiteCount }
@@ -232,16 +234,22 @@ function NavWorkspace() {
         }
       }
     }
-    try {
-      if (!siteId) throw new Error("The saved website ID was not returned.");
-      await requestIconImport("POST", siteId, iconSourceUrl);
+    if (!siteId) {
       setSaving(false);
-      closeDialog();
-      await loadDirectory();
-    } catch (error) {
-      setSaving(false);
-      setMessage(`Website saved, but its icon could not be stored: ${error instanceof Error ? error.message : "Unknown error"}`);
+      setMessage("Website saved, but its ID was not returned.");
+      return;
     }
+    setSaving(false);
+    closeDialog();
+    await loadDirectory();
+    void requestIconImport("POST", siteId, iconSourceUrl).then((iconResult) => {
+      const iconUrl = iconResult?.iconUrl;
+      if (iconUrl) {
+        setSites((current) => current.map((site) => site.id === siteId ? { ...site, icon_url: iconUrl } : site));
+      }
+    }).catch((error) => {
+      setMessage(`Website saved, but its icon could not be stored: ${error instanceof Error ? error.message : "Unknown error"}`);
+    });
   }
 
   async function handleCategorySave(event: FormEvent<HTMLFormElement>) {
@@ -251,6 +259,7 @@ function NavWorkspace() {
     const form = new FormData(event.currentTarget);
     const name = String(form.get("name") ?? "").trim();
     const values = { name };
+    await navQueue.current;
     const result = editingCategory
       ? await supabase.from("navigator_categories").update(values).eq("id", editingCategory.id)
       : await supabase.from("navigator_categories").insert({ ...values, sort_order: categories.length });
@@ -425,7 +434,7 @@ function NavWorkspace() {
 
       <section className="directory-content">
         <header className="directory-header">
-          <div><h1>{categories.find((item) => item.id === categoryId)?.name ?? "Nav"}</h1><p>{filteredSites.length} items</p></div>
+          <div><h1>{categories.find((item) => item.id === categoryId)?.name ?? "Nav"}</h1><p>{filteredSites.length} {filteredSites.length === 1 ? "item" : "items"}</p></div>
           <div className="directory-tools">
             <button className="directory-action primary" type="button" onClick={openNewSite} disabled={!isAdmin || categories.length === 0} title={categories.length === 0 ? "Create a group first" : "Add website"}><Plus size={15} /> Website</button>
           </div>
@@ -457,6 +466,7 @@ function NavWorkspace() {
             <SortableContext items={filteredSites.map((site) => site.id)} strategy={rectSortingStrategy}>
               <div
                 className="site-grid"
+                onMouseDownCapture={() => { blockSiteOpen.current = false; }}
                 onPointerDownCapture={() => { blockSiteOpen.current = false; }}
                 onTouchStartCapture={() => { blockSiteOpen.current = false; }}
                 onKeyDownCapture={() => { blockSiteOpen.current = false; }}
@@ -481,14 +491,7 @@ function NavWorkspace() {
               </div>
             </SortableContext>
           </DndContext>
-        ) : (
-          <div className="empty-state">
-            <Compass size={48} strokeWidth={1.2} />
-            <h2>{sites.length === 0 ? "No websites yet" : "No items found"}</h2>
-            <p>{isAdmin && sites.length === 0 ? "Create a group, then add your first website." : "Choose another category."}</p>
-            {isAdmin && categories.length > 0 && sites.length === 0 && <button type="button" onClick={openNewSite}>Add website</button>}
-          </div>
-        )}
+        ) : null}
       </section>
 
       {dialog && (

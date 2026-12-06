@@ -40,7 +40,7 @@
 .site-card { background: var(--view); border: 1px solid var(--separator); border-radius: 4px; cursor: pointer; min-height: 86px; position: relative; }
 .site-card-link { color: inherit; display: block; text-decoration: none; }
 .site-card.reorderable { cursor: grab; touch-action: pan-y; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.site-card.dragging { box-shadow: 0 10px 24px rgba(0, 0, 0, .28); cursor: grabbing; opacity: .92; outline: 2px solid var(--accent); touch-action: none; }
+.site-card.dragging { box-shadow: 0 10px 24px rgba(0, 0, 0, .28); cursor: grabbing; opacity: .92; outline: 2px solid var(--accent); outline-offset: -2px; touch-action: none; }
 .site-card:hover { background: color-mix(in srgb, var(--accent) 12%, var(--view)); border-color: var(--accent); }
 .site-card:active { background: color-mix(in srgb, var(--accent) 26%, var(--view)); }
 .site-card-body { align-items: center; display: grid; gap: 12px; grid-template-columns: auto minmax(0, 1fr); min-height: 84px; padding: 11px; }
@@ -60,10 +60,7 @@
 .site-card-actions button:last-child:hover { border-color: var(--negative); color: var(--negative); }
 .favorite-indicator { align-items: center; color: var(--neutral); display: flex; height: 26px; justify-content: center; width: 26px; }
 .empty-state { align-items: center; color: var(--text-muted); display: flex; flex-direction: column; min-height: 310px; justify-content: center; text-align: center; }
-.empty-state h2 { color: var(--text); font-size: 16px; font-weight: 500; margin: 13px 0 3px; }
-.empty-state p { font-size: 12px; margin: 0 0 15px; }
-.empty-state button { background: var(--button); border: 1px solid var(--frame); border-radius: 4px; color: var(--text); font-size: 11px; padding: 6px 12px; }
-.empty-state button:hover { background: color-mix(in srgb, var(--accent) 16%, var(--button)); border-color: var(--accent); }
+.empty-state p { font-size: 12px; margin: 0; }
 
 .form-grid { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
 .breeze-dialog .checkbox-label { align-items: center; flex-direction: row; gap: 7px; }
@@ -120,6 +117,10 @@
 .nav-multiselect-trigger:hover,
 .nav-multiselect-trigger.open {
   border-color: var(--accent);
+}
+.nav-multiselect-trigger:disabled {
+  cursor: wait;
+  opacity: .55;
 }
 .nav-multiselect-trigger span {
   overflow: hidden;

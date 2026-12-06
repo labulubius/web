@@ -10,9 +10,11 @@ export type Dialog = "site" | "category" | null;
 function GroupMultiSelect({
   categories,
   initialSelectedIds,
+  disabled,
 }: {
   categories: Category[];
   initialSelectedIds: string[];
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>(initialSelectedIds);
@@ -66,7 +68,8 @@ function GroupMultiSelect({
         className={`nav-multiselect-trigger${open ? " open" : ""}`}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
+        disabled={disabled}
+        onClick={() => { if (!disabled) setOpen((current) => !current); }}
         title={selectedNames.join(", ") || "Select groups"}
       >
         <span>{summary}</span>
@@ -81,6 +84,7 @@ function GroupMultiSelect({
                 <input
                   type="checkbox"
                   checked={checked}
+                  disabled={disabled}
                   onChange={() => toggleCategory(category.id)}
                 />
                 <span>{category.name}</span>
@@ -118,7 +122,7 @@ export function NavDialog({
 }) {
   const defaultSelectedIds = editingSite
     ? siteCategoryIds(editingSite)
-    : [categoryId === "favorites" || !categoryId ? categories[0]?.id : categoryId].filter((id): id is string => Boolean(id));
+    : [!categoryId ? categories[0]?.id : categoryId].filter((id): id is string => Boolean(id));
 
   return (
     <AccessibleDialog labelledBy="dialog-title" busy={saving} onClose={onClose}>
@@ -143,10 +147,11 @@ export function NavDialog({
               key={editingSite?.id ?? `new-${categoryId}`}
               categories={categories}
               initialSelectedIds={defaultSelectedIds}
+              disabled={saving}
             />
           </div>
           <label>Website URL<input name="url" type="url" placeholder="https://example.com" defaultValue={editingSite?.url ?? ""} required /></label>
-          <label>Description<textarea name="description" maxLength={300} rows={3} defaultValue={editingSite?.description ?? ""} /></label>
+          <label>Description<textarea name="description" maxLength={300} rows={5} defaultValue={editingSite?.description ?? ""} /></label>
           <label>Custom icon source URL <small>(optional)</small><input name="icon_url" type="url" placeholder="Leave blank to find the website favicon automatically" /></label>
           {message && <p className="form-error" role="alert">{message}</p>}
           <footer><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button className="primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save website"}</button></footer>
