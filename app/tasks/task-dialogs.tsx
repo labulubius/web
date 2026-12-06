@@ -231,7 +231,7 @@ export function TaskDialog({ value, projects, busy, error, onClose, onDraftChang
           onToggle={toggleProject}
         />
       </div>
-      <label>Description<textarea name="description" maxLength={300} rows={3} defaultValue={initial.description} /></label>
+      <label>Description<textarea name="description" maxLength={300} rows={5} defaultValue={initial.description} /></label>
       {rangeMode ? <div className="task-date-section">
         <div className="task-date-header">
           <span>Date range</span>

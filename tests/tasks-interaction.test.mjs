@@ -147,7 +147,7 @@ for (const editing of [false, true]) {
     const all = nodes(tree);
     const description = all.find((n) => n.tag === "textarea");
     assert.equal(description.props.name, "description");
-    assert.equal(description.props.rows, 3);
+    assert.equal(description.props.rows, 5);
     assert.equal(description.props.maxLength, 300);
     assert.equal(description.props.defaultValue, editing ? "Existing description" : "");
     assert.equal(all.filter((n) => n.props.type === "date").length, editing ? 2 : 1);
