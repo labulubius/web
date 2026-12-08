@@ -41,14 +41,16 @@
 .task-quick-expand svg { transition: transform 150ms ease; }
 .task-quick-expand.expanded { border-color: var(--accent); color: var(--text); }
 .task-quick-expand.expanded svg { transform: rotate(180deg); }
-.task-composer-details { animation: task-composer-open .12s ease-out; background: var(--window); border: 1px solid var(--frame); border-radius: 6px; box-shadow: 0 12px 34px rgba(0, 0, 0, .32); display: flex; flex-direction: column; gap: 10px; padding: 14px; position: absolute; right: 0; top: calc(100% + 8px); transform-origin: top right; width: min(520px, 100%); z-index: 40; }
+.task-composer-details { animation: task-composer-open .12s ease-out; background: var(--window); border: 1px solid var(--frame); border-radius: 6px; box-shadow: 0 12px 34px rgba(0, 0, 0, .32); display: flex; flex-direction: column; gap: 12px; padding: 16px; position: absolute; right: 0; top: calc(100% + 8px); transform-origin: top right; width: min(560px, 100%); z-index: 40; }
 @keyframes task-composer-open { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
-.task-composer-field { color: var(--text); display: flex; flex-direction: column; font-size: 11px; gap: 5px; }
-.task-composer-details textarea, .task-composer-details input[type="date"] { background: var(--view); border: 1px solid var(--frame); border-radius: 3px; color: var(--text); font: inherit; font-size: 12px; min-height: 31px; padding: 6px 8px; width: 100%; }
-.task-composer-details textarea { resize: vertical; }
-.task-composer-details textarea:focus, .task-composer-details input[type="date"]:focus { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); outline: 0; }
-.task-composer-meta { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.task-composer-footer { align-items: center; border-top: 1px solid var(--separator); display: flex; gap: 7px; justify-content: flex-end; padding-top: 10px; }
+.task-composer-details label { color: var(--text); display: flex; flex-direction: column; font-size: 11px; gap: 5px; }
+.task-composer-details input, .task-composer-details select, .task-composer-details textarea { background: var(--view); border: 1px solid var(--frame); border-radius: 3px; color: var(--text); font: inherit; font-size: 12px; min-height: 31px; padding: 6px 8px; resize: vertical; width: 100%; }
+.task-composer-details input:focus, .task-composer-details select:focus, .task-composer-details textarea:focus { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); outline: 0; }
+.task-composer-footer { align-items: center; border-top: 1px solid var(--separator); display: flex; gap: 7px; justify-content: flex-end; margin: 3px -16px -16px; padding: 10px 16px; }
+.task-composer-footer button { background: var(--button); border: 1px solid var(--frame); border-radius: 4px; color: var(--text); cursor: pointer; font-size: 11px; min-width: 72px; padding: 6px 11px; }
+.task-composer-footer button:hover { border-color: var(--accent); }
+.task-composer-footer button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+.task-composer-footer button:disabled { opacity: .55; }
 .task-header-action { align-items: center; background: var(--button); border: 1px solid var(--frame); border-radius: 4px; color: var(--text); cursor: pointer; display: flex; flex: none; font-size: 12px; gap: 6px; height: 32px; padding: 0 10px; white-space: nowrap; }
 .task-header-action:hover { background: color-mix(in srgb, var(--accent) 16%, var(--button)); border-color: var(--accent); }
 .task-header-action.primary { background: var(--accent); border-color: var(--accent); color: white; }
@@ -115,7 +117,6 @@
   .task-header h1 { font-size: 20px; }
   .task-quick-add { width: 100%; }
   .task-quick-add input { flex: 1; width: auto; }
-  .task-composer-meta { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 500px) {

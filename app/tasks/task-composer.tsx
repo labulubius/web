@@ -155,80 +155,78 @@ export function TaskComposer({
 
         {expanded && (
           <div id="task-composer-details" className="task-composer-details">
-            <label className="task-composer-field">
-              <span>Description</span>
+            <ProjectMultiSelect
+              projects={projects}
+              selectedIds={validProjectIds}
+              disabled={false}
+              onToggle={toggleProject}
+            />
+            <label>
+              Description
               <textarea
                 name="description"
                 maxLength={300}
-                rows={3}
+                rows={5}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 placeholder="Add notes or details…"
               />
             </label>
-            <div className="task-composer-meta">
-              {rangeMode ? (
-                <div className="task-date-section">
-                  <div className="task-date-header">
-                    <span>Date range</span>
-                    <button type="button" className="task-date-toggle" onClick={switchToSingleDay}>
-                      Single day
-                    </button>
-                  </div>
-                  <div className="task-form-row">
-                    <label className="task-composer-field">
-                      <span>Start date</span>
-                      <input
-                        name="startDate"
-                        type="date"
-                        value={startDate}
-                        onChange={(event) => setStartDate(event.target.value)}
-                      />
-                    </label>
-                    <label className="task-composer-field">
-                      <span>Due date</span>
-                      <input
-                        name="endDate"
-                        type="date"
-                        value={endDate}
-                        min={startDate || undefined}
-                        onChange={(event) => setEndDate(event.target.value)}
-                      />
-                    </label>
-                  </div>
+            {rangeMode ? (
+              <div className="task-date-section">
+                <div className="task-date-header">
+                  <span>Date range</span>
+                  <button type="button" className="task-date-toggle" onClick={switchToSingleDay}>
+                    Single day
+                  </button>
                 </div>
-              ) : (
-                <div className="task-date-section">
-                  <div className="task-date-header">
-                    <label htmlFor="composer-single-date">Date</label>
-                    <button type="button" className="task-date-toggle" onClick={switchToRange}>
-                      + Date range
-                    </button>
-                  </div>
-                  <input
-                    id="composer-single-date"
-                    name="date"
-                    type="date"
-                    value={startDate}
-                    onChange={(event) => updateSingleDate(event.target.value)}
-                  />
+                <div className="task-form-row">
+                  <label>
+                    Start date
+                    <input
+                      name="startDate"
+                      type="date"
+                      value={startDate}
+                      onChange={(event) => setStartDate(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Due date
+                    <input
+                      name="endDate"
+                      type="date"
+                      value={endDate}
+                      min={startDate || undefined}
+                      onChange={(event) => setEndDate(event.target.value)}
+                    />
+                  </label>
                 </div>
-              )}
-              <ProjectMultiSelect
-                projects={projects}
-                selectedIds={validProjectIds}
-                disabled={false}
-                onToggle={toggleProject}
-              />
-            </div>
-            <div className="task-composer-footer">
-              <button type="button" className="task-header-action" onClick={() => resetComposer(true)}>
+              </div>
+            ) : (
+              <div className="task-date-section">
+                <div className="task-date-header">
+                  <label htmlFor="composer-single-date">Date</label>
+                  <button type="button" className="task-date-toggle" onClick={switchToRange}>
+                    + Date range
+                  </button>
+                </div>
+                <input
+                  id="composer-single-date"
+                  name="date"
+                  type="date"
+                  value={startDate}
+                  onChange={(event) => updateSingleDate(event.target.value)}
+                />
+              </div>
+            )}
+            <footer className="task-composer-footer">
+              <button type="button" onClick={() => resetComposer(true)}>
                 Cancel
               </button>
-              <button className="task-header-action primary" type="submit">
-                <Plus size={15} /> Add task
+              <button className="primary" type="submit">
+                Add task
               </button>
-            </div>
+            </footer>
           </div>
         )}
       </form>
