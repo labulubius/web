@@ -6,10 +6,14 @@ import { ProjectMultiSelect } from "./task-dialogs";
 import { type TaskDraft, type TaskProject } from "./task-types";
 
 export function TaskComposer({
+  heading,
+  taskCount,
   projects,
   selectedProject,
   onCreate,
 }: {
+  heading: string;
+  taskCount: number;
   projects: TaskProject[];
   selectedProject: TaskProject | null;
   onCreate: (draft: TaskDraft) => Promise<boolean>;
@@ -96,121 +100,125 @@ export function TaskComposer({
   }
 
   return (
-    <form
-      className={`task-composer${expanded ? " expanded" : ""}`}
-      onSubmit={(event) => void handleSubmit(event)}
-      onKeyDown={handleKeyDown}
-    >
-      <div className="task-composer-bar">
-        <Plus size={15} className="task-composer-icon" aria-hidden="true" />
-        <label className="sr-only" htmlFor="quick-task-title">Add task</label>
-        <input
-          ref={titleInputRef}
-          id="quick-task-title"
-          name="title"
-          maxLength={200}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder={selectedProject ? `Add task to ${selectedProject.name}…` : "Add task…"}
-          autoComplete="off"
-        />
-        <button
-          type="button"
-          className={`task-composer-toggle${expanded ? " expanded" : ""}`}
-          aria-expanded={expanded}
-          aria-controls="task-composer-details"
-          aria-label={expanded ? "Hide task details" : "Expand task details"}
-          title={expanded ? "Hide details" : "More details"}
-          onClick={toggleExpanded}
-        >
-          <span>Details</span>
-          <ChevronDown size={14} />
-        </button>
-        {!expanded && (
-          <button className="task-header-action primary" type="submit" title="Add task">
-            Add
-          </button>
-        )}
-      </div>
-
-      {expanded && (
-        <div id="task-composer-details" className="task-composer-details">
-          <label className="task-composer-field">
-            <span>Description</span>
-            <textarea
-              name="description"
-              maxLength={300}
-              rows={3}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Add notes or details…"
-            />
-          </label>
-          <div className="task-composer-meta">
-            {rangeMode ? (
-              <div className="task-date-section">
-                <div className="task-date-header">
-                  <span>Date range</span>
-                  <button type="button" className="task-date-toggle" onClick={switchToSingleDay}>
-                    Single day
-                  </button>
-                </div>
-                <div className="task-form-row">
-                  <label className="task-composer-field">
-                    <span>Start date</span>
-                    <input
-                      name="startDate"
-                      type="date"
-                      value={startDate}
-                      onChange={(event) => setStartDate(event.target.value)}
-                    />
-                  </label>
-                  <label className="task-composer-field">
-                    <span>Due date</span>
-                    <input
-                      name="endDate"
-                      type="date"
-                      value={endDate}
-                      min={startDate || undefined}
-                      onChange={(event) => setEndDate(event.target.value)}
-                    />
-                  </label>
-                </div>
-              </div>
-            ) : (
-              <div className="task-date-section">
-                <div className="task-date-header">
-                  <label htmlFor="composer-single-date">Date</label>
-                  <button type="button" className="task-date-toggle" onClick={switchToRange}>
-                    + Date range
-                  </button>
-                </div>
-                <input
-                  id="composer-single-date"
-                  name="date"
-                  type="date"
-                  value={startDate}
-                  onChange={(event) => updateSingleDate(event.target.value)}
-                />
-              </div>
-            )}
-            <ProjectMultiSelect
-              projects={projects}
-              selectedIds={validProjectIds}
-              disabled={false}
-              onToggle={toggleProject}
-            />
+    <header className={`task-header${expanded ? " expanded" : ""}`}>
+      <form
+        className="task-composer"
+        onSubmit={(event) => void handleSubmit(event)}
+        onKeyDown={handleKeyDown}
+      >
+        <div className="task-header-row">
+          <div className="task-header-title">
+            <h1>{heading}</h1>
+            <p>{taskCount} {taskCount === 1 ? "task" : "tasks"}</p>
           </div>
-          <div className="task-composer-footer">
-            <button type="button" className="task-header-action" onClick={() => resetComposer(true)}>
-              Cancel
+          <div className="task-header-tools task-quick-add">
+            <label className="sr-only" htmlFor="quick-task-title">Quick add task</label>
+            <input
+              ref={titleInputRef}
+              id="quick-task-title"
+              name="title"
+              maxLength={200}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder={selectedProject ? `Quick add to ${selectedProject.name}…` : "Quick add task…"}
+              autoComplete="off"
+            />
+            <button
+              type="button"
+              className={`task-header-action task-quick-expand${expanded ? " expanded" : ""}`}
+              aria-expanded={expanded}
+              aria-controls="task-composer-details"
+              aria-label={expanded ? "Hide task options" : "Expand task options"}
+              title={expanded ? "Hide options" : "More options"}
+              onClick={toggleExpanded}
+            >
+              <ChevronDown size={15} />
             </button>
-            <button className="task-header-action primary" type="submit">
-              <Plus size={15} /> Add task
+            <button className="task-header-action primary" type="submit" title="Add task">
+              <Plus size={15} /> Task
             </button>
           </div>
         </div>
-      )}
-    </form>
+
+        {expanded && (
+          <div id="task-composer-details" className="task-composer-details">
+            <label className="task-composer-field">
+              <span>Description</span>
+              <textarea
+                name="description"
+                maxLength={300}
+                rows={3}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Add notes or details…"
+              />
+            </label>
+            <div className="task-composer-meta">
+              {rangeMode ? (
+                <div className="task-date-section">
+                  <div className="task-date-header">
+                    <span>Date range</span>
+                    <button type="button" className="task-date-toggle" onClick={switchToSingleDay}>
+                      Single day
+                    </button>
+                  </div>
+                  <div className="task-form-row">
+                    <label className="task-composer-field">
+                      <span>Start date</span>
+                      <input
+                        name="startDate"
+                        type="date"
+                        value={startDate}
+                        onChange={(event) => setStartDate(event.target.value)}
+                      />
+                    </label>
+                    <label className="task-composer-field">
+                      <span>Due date</span>
+                      <input
+                        name="endDate"
+                        type="date"
+                        value={endDate}
+                        min={startDate || undefined}
+                        onChange={(event) => setEndDate(event.target.value)}
+                      />
+                    </label>
+                  </div>
+                </div>
+              ) : (
+                <div className="task-date-section">
+                  <div className="task-date-header">
+                    <label htmlFor="composer-single-date">Date</label>
+                    <button type="button" className="task-date-toggle" onClick={switchToRange}>
+                      + Date range
+                    </button>
+                  </div>
+                  <input
+                    id="composer-single-date"
+                    name="date"
+                    type="date"
+                    value={startDate}
+                    onChange={(event) => updateSingleDate(event.target.value)}
+                  />
+                </div>
+              )}
+              <ProjectMultiSelect
+                projects={projects}
+                selectedIds={validProjectIds}
+                disabled={false}
+                onToggle={toggleProject}
+              />
+            </div>
+            <div className="task-composer-footer">
+              <button type="button" className="task-header-action" onClick={() => resetComposer(true)}>
+                Cancel
+              </button>
+              <button className="task-header-action primary" type="submit">
+                <Plus size={15} /> Add task
+              </button>
+            </div>
+          </div>
+        )}
+      </form>
+    </header>
   );
 }

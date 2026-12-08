@@ -266,6 +266,8 @@ for (const selectedProject of [{ id: "project-1", name: "Course" }, null]) {
       const created = [];
       const projects = selectedProject ? [selectedProject] : [];
       const mounted = mountComposer({
+        heading: selectedProject?.name ?? "Tasks",
+        taskCount: 0,
         projects,
         selectedProject,
         onCreate: async (draft) => { created.push(draft); return success; },
@@ -295,6 +297,8 @@ test("inline task composer expands on blank submit and supports full details, da
   const created = [];
   const projects = [{ id: "p1", name: "Work" }, { id: "p2", name: "Personal" }];
   const mounted = mountComposer({
+    heading: "Work",
+    taskCount: 2,
     projects,
     selectedProject: projects[0],
     onCreate: async (draft) => { created.push(draft); return true; },
@@ -319,7 +323,7 @@ test("inline task composer expands on blank submit and supports full details, da
   nodes(tree).find((n) => n.tag === "form").props.onKeyDown({ key: "Escape", preventDefault() {} });
   tree = mounted.render();
   assert.ok(!nodes(tree).some((n) => n.props.id === "task-composer-details"));
-  nodes(tree).find((n) => n.props.className?.includes("task-composer-toggle")).props.onClick();
+  nodes(tree).find((n) => n.props.className?.includes("task-quick-expand")).props.onClick();
   tree = mounted.render();
   assert.ok(nodes(tree).some((n) => n.props.id === "task-composer-details"));
 

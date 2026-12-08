@@ -533,13 +533,7 @@ function TaskWorkspace() {
           blockTaskClick.current = false;
         }}
       >
-        <header className="task-header">
-          <div>
-            <h1>{title}</h1>
-            <p>{visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}</p>
-          </div>
-        </header>
-        <TaskComposer projects={data.projects} selectedProject={selectedProject} onCreate={createTask} />
+        <TaskComposer heading={title} taskCount={visibleTasks.length} projects={data.projects} selectedProject={selectedProject} onCreate={createTask} />
         {error && <p className="task-error" role="alert">{error}</p>}
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[taskListModifier]} onDragStart={() => { blockTaskClick.current = true; setDraggingTask(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => { blockTaskClick.current = true; setDraggingTask(false); }} onDragEnd={(event) => { blockTaskClick.current = true; setDraggingTask(false); void taskListDragEnd(event); }}>
           <TaskList tasks={visibleTasks} disabled={false} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
