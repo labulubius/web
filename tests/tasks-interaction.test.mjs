@@ -239,25 +239,51 @@ const compileComposer = ts.transpileModule(composerNode.getText(composerParsed).
 
 function mountComposer(props) {
   const states = [];
-  let refObj = null;
+  const refs = [];
+  const listeners = new Map();
+  let cleanup = null;
   let focused = 0;
+  class FakeNode {}
+  const insideTarget = new FakeNode();
+  const outsideTarget = new FakeNode();
+  const fakeDocument = {
+    addEventListener(type, fn) { listeners.set(type, fn); },
+    removeEventListener(type, fn) { if (listeners.get(type) === fn) listeners.delete(type); },
+  };
   function render() {
+    if (cleanup) { cleanup(); cleanup = null; }
     let idx = 0;
+    let refIdx = 0;
     const useState = (initial) => {
       const i = idx++;
       if (states.length <= i) states.push(typeof initial === "function" ? initial() : initial);
       return [states[i], (next) => { states[i] = typeof next === "function" ? next(states[i]) : next; }];
     };
     const useRef = () => {
-      if (!refObj) refObj = { current: { focus() { focused++; } } };
-      return refObj;
+      const i = refIdx++;
+      if (refs.length <= i) {
+        refs.push({
+          current: i === 0
+            ? { contains: (target) => target === insideTarget }
+            : { focus() { focused++; } },
+        });
+      }
+      return refs[i];
     };
-    const fn = new Function("h", "useRef", "useState", "ChevronDown", "Plus", "ProjectMultiSelect", `${compileComposer}; return TaskComposer;`)(
-      h, useRef, useState, "chevron", "plus", "project-multi-select",
+    const useEffect = (effect) => {
+      const ret = effect();
+      if (typeof ret === "function") cleanup = ret;
+    };
+    const fn = new Function("h", "useEffect", "useRef", "useState", "ChevronDown", "Plus", "ProjectMultiSelect", "document", "Node", `${compileComposer}; return TaskComposer;`)(
+      h, useEffect, useRef, useState, "chevron", "plus", "project-multi-select", fakeDocument, FakeNode,
     );
     return fn(props);
   }
-  return { render, getFocused: () => focused };
+  function dispatchMouseDown(inside) {
+    const fn = listeners.get("mousedown");
+    if (fn) fn({ target: inside ? insideTarget : outsideTarget });
+  }
+  return { render, getFocused: () => focused, dispatchMouseDown };
 }
 
 for (const selectedProject of [{ id: "project-1", name: "Course" }, null]) {
@@ -326,6 +352,22 @@ test("inline task composer expands on blank submit and supports full details, da
   nodes(tree).find((n) => n.props.className?.includes("task-quick-expand")).props.onClick();
   tree = mounted.render();
   assert.ok(nodes(tree).some((n) => n.props.id === "task-composer-details"));
+
+  // Inside clicks keep popover open; outside clicks collapse it without losing draft.
+  mounted.dispatchMouseDown(true);
+  tree = mounted.render();
+  assert.ok(nodes(tree).some((n) => n.props.id === "task-composer-details"));
+  mounted.dispatchMouseDown(false);
+  tree = mounted.render();
+  assert.ok(!nodes(tree).some((n) => n.props.id === "task-composer-details"));
+  nodes(tree).find((n) => n.props.className?.includes("task-quick-expand")).props.onClick();
+  tree = mounted.render();
+  assert.ok(nodes(tree).some((n) => n.props.id === "task-composer-details"));
+
+  // Floating overlay CSS keeps expanded panel out of normal layout flow.
+  const tasksCss = readFileSync("app/tasks/tasks.css", "utf8");
+  assert.match(tasksCss, /\.task-composer-details\s*\{[^}]*position:\s*absolute/);
+  assert.match(tasksCss, /\.task-composer-details\s*\{[^}]*box-shadow:/);
 
   // Submit expanded form and verify payload + reset/collapse.
   await nodes(tree).find((n) => n.tag === "form").props.onSubmit({ preventDefault() {} });

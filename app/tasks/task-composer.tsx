@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, Plus } from "lucide-react";
-import { FormEvent, KeyboardEvent, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { ProjectMultiSelect } from "./task-dialogs";
 import { type TaskDraft, type TaskProject } from "./task-types";
 
@@ -18,6 +18,7 @@ export function TaskComposer({
   selectedProject: TaskProject | null;
   onCreate: (draft: TaskDraft) => Promise<boolean>;
 }) {
+  const composerRef = useRef<HTMLFormElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [title, setTitle] = useState("");
@@ -65,6 +66,17 @@ export function TaskComposer({
     setEndDate(collapsed);
   }
 
+  useEffect(() => {
+    if (!expanded) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (event.target instanceof Node && !composerRef.current?.contains(event.target)) {
+        setExpanded(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [expanded]);
+
   function toggleExpanded() {
     setExpanded((current) => !current);
   }
@@ -102,6 +114,7 @@ export function TaskComposer({
   return (
     <header className={`task-header${expanded ? " expanded" : ""}`}>
       <form
+        ref={composerRef}
         className="task-composer"
         onSubmit={(event) => void handleSubmit(event)}
         onKeyDown={handleKeyDown}

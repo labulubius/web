@@ -27,8 +27,8 @@
 .tasks-project-list > div.selected .tasks-project-actions button:last-child:hover { background: var(--negative); color: white; }
 
 .task-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; padding: 22px; }
-.task-header { border-bottom: 1px solid var(--separator); flex: none; margin-bottom: 16px; padding-bottom: 13px; position: relative; z-index: 5; }
-.task-composer { display: flex; flex-direction: column; gap: 12px; }
+.task-header { border-bottom: 1px solid var(--separator); flex: none; margin-bottom: 16px; padding-bottom: 13px; position: relative; z-index: 20; }
+.task-composer { position: relative; }
 .task-header-row { align-items: flex-end; display: flex; gap: 18px; justify-content: space-between; }
 .task-header-title { flex: 1; min-width: 120px; }
 .task-header h1 { font-size: 22px; font-weight: 500; margin: 0; }
@@ -41,7 +41,8 @@
 .task-quick-expand svg { transition: transform 150ms ease; }
 .task-quick-expand.expanded { border-color: var(--accent); color: var(--text); }
 .task-quick-expand.expanded svg { transform: rotate(180deg); }
-.task-composer-details { background: var(--view); border: 1px solid var(--separator); border-radius: 5px; display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.task-composer-details { animation: task-composer-open .12s ease-out; background: var(--window); border: 1px solid var(--frame); border-radius: 6px; box-shadow: 0 12px 34px rgba(0, 0, 0, .32); display: flex; flex-direction: column; gap: 10px; padding: 14px; position: absolute; right: 0; top: calc(100% + 8px); transform-origin: top right; width: min(520px, 100%); z-index: 40; }
+@keyframes task-composer-open { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 .task-composer-field { color: var(--text); display: flex; flex-direction: column; font-size: 11px; gap: 5px; }
 .task-composer-details textarea, .task-composer-details input[type="date"] { background: var(--view); border: 1px solid var(--frame); border-radius: 3px; color: var(--text); font: inherit; font-size: 12px; min-height: 31px; padding: 6px 8px; width: 100%; }
 .task-composer-details textarea { resize: vertical; }
