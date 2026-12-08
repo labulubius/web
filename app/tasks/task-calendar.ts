@@ -9,5 +9,6 @@ export function fromLocalDate(value: string) {
 }
 
 export function shortDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(fromLocalDate(value));
+  const date = fromLocalDate(value);
+  return `${date.getMonth() + 1}.${date.getDate()}`;
 }

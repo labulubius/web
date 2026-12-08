@@ -7,7 +7,7 @@ import { taskProjectIds, type PersonalTask, type TaskDraft, type TaskProject } f
 
 export type TaskDialogValue = { task?: PersonalTask; defaults?: Partial<TaskDraft>; draft?: TaskDraft };
 
-function ProjectMultiSelect({
+export function ProjectMultiSelect({
   projects,
   selectedIds,
   disabled,

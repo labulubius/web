@@ -4,10 +4,11 @@ import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, type Modifier,
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronDown, Circle, Folder, Home, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { FormEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OwnerGate } from "../owner-access";
 import { useSiteAuth } from "../site-auth";
 import { shortDate } from "./task-calendar";
+import { TaskComposer } from "./task-composer";
 import { ProjectDialog, TaskDialog, type TaskDialogValue } from "./task-dialogs";
 import { consumePendingTaskId } from "./task-navigation";
 import { TASK_ARCHIVE_PROJECT_ID, taskProjectIds, type PersonalTask, type TaskData, type TaskDraft, type TaskProject } from "./task-types";
@@ -464,20 +465,6 @@ function TaskWorkspace() {
     if (!ok && projectId === project.id) setProjectId(project.id);
   }
 
-  async function quickAdd(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const title = String(new FormData(form).get("title") ?? "").trim();
-    const activeProjectId = selectedProject?.id ?? null;
-    if (!title) {
-      setTaskDialog({ defaults: { projectId: activeProjectId, projectIds: activeProjectId ? [activeProjectId] : [] } });
-      return;
-    }
-    const values = { title, projectId: activeProjectId, projectIds: activeProjectId ? [activeProjectId] : [] };
-    const ok = await mutate("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
-    if (ok) form.reset();
-  }
-
   function selectProject(selectedProjectId: string) {
     setProjectId(selectedProjectId);
     setError("");
@@ -551,20 +538,8 @@ function TaskWorkspace() {
             <h1>{title}</h1>
             <p>{visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}</p>
           </div>
-          <form className="task-header-tools task-quick-add" onSubmit={(event) => void quickAdd(event)}>
-            <label className="sr-only" htmlFor="quick-task-title">Quick add task</label>
-            <input
-              id="quick-task-title"
-              name="title"
-              maxLength={200}
-              placeholder={selectedProject ? `Quick add to ${selectedProject.name}…` : "Quick add task…"}
-              autoComplete="off"
-            />
-            <button className="task-header-action primary" type="submit" title="Add task">
-              <Plus size={15} /> Task
-            </button>
-          </form>
         </header>
+        <TaskComposer projects={data.projects} selectedProject={selectedProject} onCreate={createTask} />
         {error && <p className="task-error" role="alert">{error}</p>}
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[taskListModifier]} onDragStart={() => { blockTaskClick.current = true; setDraggingTask(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => { blockTaskClick.current = true; setDraggingTask(false); }} onDragEnd={(event) => { blockTaskClick.current = true; setDraggingTask(false); void taskListDragEnd(event); }}>
           <TaskList tasks={visibleTasks} disabled={false} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />

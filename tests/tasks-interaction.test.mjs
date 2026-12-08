@@ -219,34 +219,123 @@ test("a remounted task dialog keeps a cleared single date empty", () => {
   assert.equal(all.find((node) => node.props.name === "date").props.value, "");
 });
 
+const calendarSource = readFileSync("app/tasks/task-calendar.ts", "utf8");
+const calendarExports = {};
+new Function("exports", ts.transpileModule(calendarSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText)(calendarExports);
+
+test("shortDate formats dates numerically as M.D", () => {
+  assert.equal(calendarExports.shortDate("2026-12-12"), "12.12");
+  assert.equal(calendarExports.shortDate("2026-04-05"), "4.5");
+  assert.equal(calendarExports.shortDate("2026-10-01"), "10.1");
+  assert.throws(() => calendarExports.shortDate("2026-02-30"), /Invalid local date/);
+});
+
+const composerSource = readFileSync("app/tasks/task-composer.tsx", "utf8");
+const composerParsed = ts.createSourceFile("task-composer.tsx", composerSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const composerNode = composerParsed.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === "TaskComposer");
+const compileComposer = ts.transpileModule(composerNode.getText(composerParsed).replace("export function", "function"), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "h" },
+}).outputText;
+
+function mountComposer(props) {
+  const states = [];
+  let refObj = null;
+  let focused = 0;
+  function render() {
+    let idx = 0;
+    const useState = (initial) => {
+      const i = idx++;
+      if (states.length <= i) states.push(typeof initial === "function" ? initial() : initial);
+      return [states[i], (next) => { states[i] = typeof next === "function" ? next(states[i]) : next; }];
+    };
+    const useRef = () => {
+      if (!refObj) refObj = { current: { focus() { focused++; } } };
+      return refObj;
+    };
+    const fn = new Function("h", "useRef", "useState", "ChevronDown", "Plus", "ProjectMultiSelect", `${compileComposer}; return TaskComposer;`)(
+      h, useRef, useState, "chevron", "plus", "project-multi-select",
+    );
+    return fn(props);
+  }
+  return { render, getFocused: () => focused };
+}
+
 for (const selectedProject of [{ id: "project-1", name: "Course" }, null]) {
   for (const success of [true, false]) {
-    test(`quick add saves directly without a dialog (${selectedProject ? "project" : "none"}, success: ${success})`, async () => {
-      const quickAdd = component.body.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === "quickAdd");
-      const calls = []; const dialogs = [];
-      const handle = new Function("FormData", "selectedProject", "mutate", "setTaskDialog", `${compile(quickAdd)}; return quickAdd;`)(
-        class { get() { return "  Report  "; } }, selectedProject,
-        async (...args) => { calls.push(args); return success; }, (value) => dialogs.push(value),
-      );
-      let reset = false;
-      await handle({ preventDefault() {}, currentTarget: { reset() { reset = true; } } });
+    test(`inline task composer submits collapsed quick-add (${selectedProject ? "project" : "none"}, success: ${success})`, async () => {
+      const created = [];
+      const projects = selectedProject ? [selectedProject] : [];
+      const mounted = mountComposer({
+        projects,
+        selectedProject,
+        onCreate: async (draft) => { created.push(draft); return success; },
+      });
+      let tree = mounted.render();
+      const input = nodes(tree).find((n) => n.tag === "input" && n.props.name === "title");
+      assert.ok(!nodes(tree).some((n) => n.props.id === "task-composer-details"));
+      input.props.onChange({ target: { value: "  Report  " } });
+      tree = mounted.render();
+      await nodes(tree).find((n) => n.tag === "form").props.onSubmit({ preventDefault() {} });
       const activeProjectId = selectedProject?.id ?? null;
-      assert.deepEqual(calls, [["/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Report", projectId: activeProjectId, projectIds: activeProjectId ? [activeProjectId] : [] }) }]]);
-      assert.deepEqual(dialogs, []);
-      assert.equal(reset, success);
+      assert.deepEqual(created, [{
+        title: "Report",
+        description: "",
+        projectId: activeProjectId,
+        projectIds: activeProjectId ? [activeProjectId] : [],
+        startDate: null,
+        endDate: null,
+      }]);
+      const afterInput = nodes(mounted.render()).find((n) => n.tag === "input" && n.props.name === "title");
+      assert.equal(afterInput.props.value, success ? "" : "  Report  ");
     });
   }
 }
 
-test("blank quick add opens the full new-task dialog for the selected project", async () => {
-  const quickAdd = component.body.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === "quickAdd");
-  const dialogs = [];
-  const unexpected = () => assert.fail("Blank title must not submit or reset");
-  const handle = new Function("FormData", "selectedProject", "mutate", "setTaskDialog", `${compile(quickAdd)}; return quickAdd;`)(
-    class { get() { return "   "; } }, { id: "project-1", name: "Course" }, unexpected, (value) => dialogs.push(value),
-  );
-  await handle({ preventDefault() {}, currentTarget: { reset: unexpected } });
-  assert.deepEqual(dialogs, [{ defaults: { projectId: "project-1", projectIds: ["project-1"] } }]);
+test("inline task composer expands on blank submit and supports full details, dates, and Escape collapse", async () => {
+  const created = [];
+  const projects = [{ id: "p1", name: "Work" }, { id: "p2", name: "Personal" }];
+  const mounted = mountComposer({
+    projects,
+    selectedProject: projects[0],
+    onCreate: async (draft) => { created.push(draft); return true; },
+  });
+
+  // Blank submit expands the bar and focuses title without creating a task.
+  let tree = mounted.render();
+  await nodes(tree).find((n) => n.tag === "form").props.onSubmit({ preventDefault() {} });
+  assert.deepEqual(created, []);
+  assert.equal(mounted.getFocused(), 1);
+  tree = mounted.render();
+  assert.ok(nodes(tree).some((n) => n.props.id === "task-composer-details"));
+
+  // Fill title, description, single date, and second project.
+  nodes(tree).find((n) => n.tag === "input" && n.props.name === "title").props.onChange({ target: { value: "Ship release" } });
+  nodes(tree).find((n) => n.tag === "textarea" && n.props.name === "description").props.onChange({ target: { value: "Verify deploy" } });
+  nodes(tree).find((n) => n.tag === "input" && n.props.name === "date").props.onChange({ target: { value: "2026-12-12" } });
+  nodes(tree).find((n) => n.tag === "project-multi-select").props.onToggle("p2");
+
+  // Escape collapses without losing draft, toggling re-opens with draft intact.
+  tree = mounted.render();
+  nodes(tree).find((n) => n.tag === "form").props.onKeyDown({ key: "Escape", preventDefault() {} });
+  tree = mounted.render();
+  assert.ok(!nodes(tree).some((n) => n.props.id === "task-composer-details"));
+  nodes(tree).find((n) => n.props.className?.includes("task-composer-toggle")).props.onClick();
+  tree = mounted.render();
+  assert.ok(nodes(tree).some((n) => n.props.id === "task-composer-details"));
+
+  // Submit expanded form and verify payload + reset/collapse.
+  await nodes(tree).find((n) => n.tag === "form").props.onSubmit({ preventDefault() {} });
+  assert.deepEqual(created, [{
+    title: "Ship release",
+    description: "Verify deploy",
+    projectId: "p1",
+    projectIds: ["p1", "p2"],
+    startDate: "2026-12-12",
+    endDate: "2026-12-12",
+  }]);
+  tree = mounted.render();
+  assert.ok(!nodes(tree).some((n) => n.props.id === "task-composer-details"));
+  assert.equal(nodes(tree).find((n) => n.tag === "input" && n.props.name === "title").props.value, "");
 });
 
 test("task rows show start and due dates independently and omit redundant unscheduled metadata", () => {
