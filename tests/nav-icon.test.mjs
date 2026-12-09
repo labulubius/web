@@ -74,3 +74,8 @@ test("icon route includes compression handling, browser user agent, and multi-pr
   assert.match(route, /www\.google\.com\/s2\/favicons/);
   assert.match(network, /isIP\(address\) === 4/);
 });
+
+test("navigator does not surface an error banner when background icon import fails", () => {
+  const directory = readFileSync(new URL("../app/nav/nav-directory.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(directory, /Website saved, but its icon could not be stored/);
+});

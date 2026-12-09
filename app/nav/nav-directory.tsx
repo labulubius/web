@@ -247,8 +247,8 @@ function NavWorkspace() {
       if (iconUrl) {
         setSites((current) => current.map((site) => site.id === siteId ? { ...site, icon_url: iconUrl } : site));
       }
-    }).catch((error) => {
-      setMessage(`Website saved, but its icon could not be stored: ${error instanceof Error ? error.message : "Unknown error"}`);
+    }).catch(() => {
+      // Keep the saved website with its fallback icon without showing an error banner.
     });
   }
 
