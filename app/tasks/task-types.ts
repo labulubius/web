@@ -45,10 +45,6 @@ export function taskProjectIds(task: { projectId: string | null; projectIds?: st
   return task.projectId ? [task.projectId] : [];
 }
 
-export function isArchiveProject(project: TaskProject) {
-  return project.id === TASK_ARCHIVE_PROJECT_ID;
-}
-
 export function isArchivedTask(task: PersonalTask) {
   return taskProjectIds(task).includes(TASK_ARCHIVE_PROJECT_ID);
 }

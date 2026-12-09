@@ -130,26 +130,6 @@ html[data-theme="dark"] .plasma-desktop {
   width: 100%;
 }
 
-.window-decoration {
-  align-items: center;
-  background: var(--header);
-  display: flex;
-  height: 38px;
-  justify-content: space-between;
-  padding-left: 11px;
-  user-select: none;
-}
-.window-caption { align-items: center; display: flex; font-size: 13px; font-weight: 500; gap: 8px; }
-.app-icon { align-items: center; background: var(--accent); border-radius: 3px; color: white; display: inline-flex; height: 22px; justify-content: center; width: 22px; }
-.window-buttons { align-self: stretch; display: flex; }
-.window-buttons button { align-items: center; background: transparent; border: 0; color: var(--text); cursor: default; display: flex; justify-content: center; padding: 0; width: 44px; }
-.window-buttons button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
-.window-buttons .close-button:hover { background: var(--negative); color: white; }
-
-.menu-bar { align-items: center; background: var(--window); border-bottom: 1px solid var(--separator); display: flex; font-size: 12px; gap: 2px; height: 28px; padding: 0 7px; user-select: none; }
-.menu-bar span { border-radius: 3px; padding: 3px 8px; }
-.menu-bar span:hover { background: color-mix(in srgb, var(--accent) 16%, var(--button)); }
-
 .tool-bar { align-items: center; background: var(--window); border-bottom: 1px solid var(--separator); display: flex; min-height: 48px; padding: 4px 7px; }
 .tool-bar svg { flex: none; }
 .tool-bar nav { align-items: stretch; display: flex; gap: 2px; }
@@ -163,7 +143,6 @@ html[data-theme="dark"] .plasma-desktop {
 .tool-bar nav a.active { background: color-mix(in srgb, var(--accent) 25%, var(--button)); border-color: var(--accent); }
 .tool-bar nav a svg { color: var(--link); }
 .toolbar-spacer { flex: 1; }
-.toolbar-context { align-items: center; color: var(--text-muted); display: flex; font-size: 11px; gap: 6px; margin-right: 10px; }
 .toolbar-account-slot { display: flex; margin-right: 6px; }
 .account-control { align-items: center; background: var(--button); border: 1px solid var(--frame); border-radius: 4px; color: var(--text); cursor: pointer; display: flex; font-size: 11px; gap: 6px; height: 32px; padding: 0 9px; white-space: nowrap; }
 .account-control:hover { background: color-mix(in srgb, var(--accent) 16%, var(--button)); border-color: var(--accent); }
@@ -179,44 +158,10 @@ html[data-theme="dark"] .plasma-desktop {
 .status-indicator { background: var(--positive); border-radius: 50%; display: inline-block; height: 7px; width: 7px; }
 .status-indicator.offline { background: var(--neutral); }
 
-.plasma-panel {
-  align-items: center;
-  backdrop-filter: blur(18px) saturate(110%);
-  background: color-mix(in srgb, var(--window) 85%, transparent);
-  border: 1px solid var(--frame);
-  border-radius: 8px;
-  bottom: 9px;
-  box-shadow: 0 1px 2px rgba(0,0,0,.28), 0 5px 16px rgba(0,0,0,.28);
-  display: flex;
-  height: 48px;
-  left: 12px;
-  padding: 3px 5px;
-  position: fixed;
-  right: 12px;
-  z-index: 30;
-}
-.launcher-button { align-items: center; border-radius: 4px; display: flex; height: 38px; justify-content: center; text-decoration: none; width: 42px; }
-.launcher-button:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.launcher-button span, .breeze-logo span { align-items: center; background: linear-gradient(145deg, #54bcef, #1679b9); border-radius: 50% 50% 50% 14%; color: white; display: flex; font-size: 18px; font-weight: 700; height: 30px; justify-content: center; width: 30px; }
-.panel-separator { background: var(--separator); height: 28px; margin: 0 4px; width: 1px; }
-.panel-tasks { align-self: stretch; display: flex; gap: 2px; }
-.panel-tasks a { align-items: center; border-radius: 4px; color: var(--text); display: flex; justify-content: center; position: relative; width: 42px; }
-.panel-tasks a:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.panel-tasks a.active { background: color-mix(in srgb, var(--accent) 25%, var(--button)); }
-.panel-tasks a.active::after { background: var(--accent); bottom: -1px; content: ""; height: 3px; left: 7px; position: absolute; right: 7px; }
-.panel-spacer { flex: 1; }
-.system-tray { align-items: center; display: flex; gap: 11px; padding: 0 9px; }
-.panel-theme { align-items: center; background: transparent; border: 0; border-radius: 4px; color: var(--text); display: flex; height: 36px; justify-content: center; width: 36px; }
-.panel-theme:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.digital-clock { align-items: flex-end; display: flex; flex-direction: column; font-size: 9px; justify-content: center; line-height: 1.15; min-width: 60px; padding: 0 7px; }
-.digital-clock strong { font-size: 12px; font-weight: 500; }
-.digital-clock span { color: var(--text-muted); }
-.show-desktop { margin: 0 6px; }
-
 /* Home */
-.welcome-layout, .about-layout { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100%; transition: grid-template-columns 180ms ease; }
+.about-layout { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100%; transition: grid-template-columns 180ms ease; }
 .places-sidebar { background: var(--window); border-right: 1px solid var(--separator); min-width: 0; overflow: hidden; padding: 13px 8px; transition: border-color 180ms ease, padding 180ms ease; }
-.plasma-desktop[data-sidebar-collapsed="true"] :is(.welcome-layout, .about-layout) { grid-template-columns: 0 minmax(0, 1fr); }
+.plasma-desktop[data-sidebar-collapsed="true"] .about-layout { grid-template-columns: 0 minmax(0, 1fr); }
 .plasma-desktop[data-sidebar-collapsed="true"] .places-sidebar { border-color: transparent; padding-left: 0; padding-right: 0; }
 .places-sidebar h2 { color: var(--text-muted); font-size: 11px; font-weight: 500; margin: 8px 9px 5px; }
 .places-sidebar nav { display: flex; flex-direction: column; gap: 1px; }
@@ -225,30 +170,7 @@ html[data-theme="dark"] .plasma-desktop {
 .places-sidebar a:hover { background: color-mix(in srgb, var(--accent) 16%, var(--window)); }
 .places-sidebar a.selected { background: var(--accent); color: white; }
 .places-sidebar a.selected svg { color: white; }
-.welcome-view { margin: 0 auto; max-width: 840px; padding: 48px 38px; width: 100%; }
-.view-heading { align-items: center; display: flex; gap: 22px; }
-.breeze-logo { align-items: center; background: var(--window); border: 1px solid var(--separator); border-radius: 6px; display: flex; height: 76px; justify-content: center; width: 76px; }
-.breeze-logo span { font-size: 29px; height: 52px; width: 52px; }
 .section-label { color: var(--text-muted) !important; font-size: 10px !important; letter-spacing: .08em; margin: 0 0 3px !important; }
-.view-heading h1 { font-size: 30px; font-weight: 400; letter-spacing: -.02em; margin: 0; }
-.view-heading p { color: var(--text-muted); font-size: 13px; line-height: 1.5; margin: 5px 0 0; }
-.section-separator { align-items: center; color: var(--text-muted); display: flex; font-size: 11px; gap: 10px; margin: 34px 0 10px; }
-.section-separator::after { background: var(--separator); content: ""; flex: 1; height: 1px; }
-.action-list { border: 1px solid var(--separator); border-radius: 4px; overflow: hidden; }
-.action-row { align-items: center; background: var(--view); color: var(--text); display: grid; gap: 14px; grid-template-columns: auto 1fr auto; padding: 15px; text-decoration: none; }
-.action-row + .action-row { border-top: 1px solid var(--separator); }
-.action-row:hover { background: color-mix(in srgb, var(--accent) 12%, var(--view)); }
-.action-row:active { background: color-mix(in srgb, var(--accent) 26%, var(--view)); }
-.action-icon { align-items: center; background: var(--window); border: 1px solid var(--separator); border-radius: 4px; color: var(--link); display: flex; height: 44px; justify-content: center; width: 44px; }
-.action-row span:nth-child(2) { display: flex; flex-direction: column; }
-.action-row strong { font-size: 13px; font-weight: 500; }
-.action-row small { color: var(--text-muted); font-size: 11px; margin-top: 3px; }
-.action-row > svg { color: var(--text-muted); }
-.info-panel { background: var(--view-alt); border: 1px solid var(--separator); border-radius: 4px; display: flex; justify-content: space-between; margin-top: 18px; padding: 14px 16px; }
-.info-panel strong { font-size: 12px; font-weight: 500; }
-.info-panel p { color: var(--text-muted); font-size: 11px; margin: 4px 0 0; }
-.info-panel a { align-items: center; color: var(--link); display: flex; font-size: 11px; gap: 5px; text-decoration: none; white-space: nowrap; }
-.info-panel a:hover { text-decoration: underline; }
 
 .owner-access { align-items: center; display: flex; flex-direction: column; margin: 0 auto; max-width: 560px; padding: 72px 24px; text-align: center; }
 .owner-access-icon { align-items: center; background: var(--window); border: 1px solid var(--separator); border-radius: 6px; color: var(--link); display: flex; height: 58px; justify-content: center; margin-bottom: 18px; width: 58px; }
@@ -282,10 +204,6 @@ html[data-theme="dark"] .plasma-desktop {
 .about-header h1 { font-size: 26px; font-weight: 500; margin: 0; }
 .about-header p { color: var(--text-muted); font-size: 12px; margin: 2px 0 7px; }
 .about-header div > span { align-items: center; color: var(--positive); display: flex; font-size: 10px; gap: 5px; }
-.about-tabs { border-bottom: 1px solid var(--separator); display: flex; gap: 2px; margin-top: 32px; }
-.about-tabs button { background: transparent; border: 0; color: var(--text); cursor: pointer; font-size: 12px; padding: 8px 14px; position: relative; }
-.about-tabs button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.about-tabs button.active::after { background: var(--accent); bottom: -1px; content: ""; height: 2px; left: 7px; position: absolute; right: 7px; }
 .about-body { padding: 22px 4px 0; }
 .about-body section + section { border-top: 1px solid var(--separator); margin-top: 23px; padding-top: 20px; }
 .about-body h2 { font-size: 16px; font-weight: 500; margin: 0 0 10px; }
@@ -300,21 +218,16 @@ html[data-theme="dark"] .plasma-desktop {
 @media (max-width: 760px) {
   .plasma-desktop { padding: 0; }
   .breeze-window { height: 100dvh; }
-  .menu-bar { display: none; }
   .tool-bar { height: 43px; min-height: 43px; }
   .tool-bar nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .tool-bar nav a { height: 34px; justify-content: center; min-width: 43px; padding: 5px; }
   .sidebar-toggle { display: none; }
   .mobile-sidebar-toggle { display: flex; flex: none; height: 34px; min-height: 34px; min-width: 43px; width: 43px; padding: 5px; }
-  .mobile-sidebar-toggle span, .tool-bar nav a span, .toolbar-context, .theme-control span, .account-control span { display: none; }
+  .mobile-sidebar-toggle span, .tool-bar nav a span, .theme-control span, .account-control span { display: none; }
   .account-control, .theme-control { flex: none; height: 34px; justify-content: center; padding: 0; width: 34px; }
   .account-control > svg:last-child:not(:first-child) { display: none; }
   .status-bar { display: none; }
-  .plasma-panel { border-bottom: 0; border-left: 0; border-radius: 0; border-right: 0; bottom: 0; height: 55px; left: 0; padding: 4px 10px; right: 0; }
-  .launcher-button, .panel-separator, .panel-spacer, .system-tray, .panel-theme, .digital-clock, .show-desktop { display: none; }
-  .panel-tasks { justify-content: space-around; width: 100%; }
-  .panel-tasks a { width: 58px; }
-  .welcome-layout, .about-layout { display: block; }
+  .about-layout { display: block; }
   .places-sidebar { display: none; }
   .plasma-desktop .mobile-sidebar-backdrop {
     background: rgba(0, 0, 0, .45);
@@ -357,12 +270,7 @@ html[data-theme="dark"] .plasma-desktop {
   }
   .plasma-desktop .directory-sidebar nav { flex-direction: column; width: auto; }
   .plasma-desktop .directory-sidebar .sidebar-heading { display: flex; }
-  .welcome-view, .about-view { padding: 28px 18px; }
-  .view-heading { align-items: flex-start; gap: 14px; }
-  .breeze-logo { height: 58px; width: 58px; }
-  .breeze-logo span { font-size: 22px; height: 40px; width: 40px; }
-  .view-heading h1 { font-size: 25px; }
-  .info-panel { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .about-view { padding: 28px 18px; }
   .property-grid { grid-template-columns: 1fr; }
 }
 

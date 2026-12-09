@@ -29,7 +29,7 @@ Version 6 stores task descriptions, Important state and its independent order, i
 
 ## API and security
 
-The management API is under `/api/tasks` and `/api/tasks/projects`; the projects collection PATCH endpoint saves a complete validated project order. The legacy `/api/tasks/navigation-order` endpoint remains available for existing clients but is unused by the homepage. Every read and mutation requires a server-verified Supabase bearer token and a successful `site_is_admin` check, both performed by the shared `requireSiteAdmin` helper in `app/lib/admin-auth.ts` that every management API (tasks, task navigation order and navigator icons) uses. Responses use private, no-store caching headers. Browser UI state and client-supplied identity are not treated as authorization.
+The management API is under `/api/tasks` and `/api/tasks/projects`; the projects collection PATCH endpoint saves a complete validated project order. Every read and mutation requires a server-verified Supabase bearer token and a successful `site_is_admin` check, both performed by the shared `requireSiteAdmin` helper in `app/lib/admin-auth.ts` that every management API (tasks and navigator icons) uses. Responses use private, no-store caching headers. Browser UI state and client-supplied identity are not treated as authorization.
 
 The API validates request size, UUIDs, field lengths, real calendar dates, a due date no earlier than the start date when both are set and project references. Completion uses the authenticated task DELETE endpoint and leaves no completed record.
 

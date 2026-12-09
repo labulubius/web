@@ -60,7 +60,7 @@ test("site admin check fails loudly when Supabase is not configured", async () =
 test("every management API uses the shared site admin check", () => {
   for (const file of [
     "app/api/tasks/route.ts", "app/api/tasks/[id]/route.ts", "app/api/tasks/projects/route.ts",
-    "app/api/tasks/projects/[id]/route.ts", "app/api/tasks/navigation-order/route.ts", "app/api/nav/icon/route.ts",
+    "app/api/tasks/projects/[id]/route.ts", "app/api/nav/icon/route.ts",
   ]) {
     const source = readFileSync(file, "utf8");
     assert.match(source, /import \{ requireSiteAdmin \} from "(?:\.\.\/)+lib\/admin-auth"/, file);
