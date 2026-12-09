@@ -2,23 +2,23 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
-import { Readable } from "node:stream";
+import { Readable, type Transform } from "node:stream";
+import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { requireSiteAdmin } from "../../../lib/admin-auth";
 import { publicAddress } from "../../../lib/public-network";
+import { decodeDataImage, iconCandidates, identifyImage, MAX_HTML_BYTES, MAX_IMAGE_BYTES, type IconFile } from "./helpers";
 
 export const runtime = "nodejs";
 
 const BUCKET = "navigator-icons";
-const MAX_IMAGE_BYTES = 1024 * 1024;
-const MAX_HTML_BYTES = 1024 * 1024;
-const MAX_REDIRECTS = 4;
-const FETCH_TIMEOUT_MS = 8_000;
-
-type IconFile = {
-  bytes: Uint8Array;
-  contentType: string;
-  extension: string;
-};
+const MAX_REDIRECTS = 5;
+const FETCH_TIMEOUT_MS = 6_000;
+const DIRECT_DISCOVERY_BUDGET_MS = 14_000;
+const MAX_HTML_CANDIDATES = 6;
+const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const IMAGE_ACCEPT = "image/webp,image/png,image/svg+xml,image/x-icon,image/*;q=0.8,*/*;q=0.2";
+const HTML_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 
 type RequestBody = {
   siteId?: unknown;
@@ -34,7 +34,7 @@ function getSupabaseConfiguration() {
 
 async function assertPublicUrl(value: string) {
   const url = new URL(value);
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
     throw new Error("Only public HTTP and HTTPS URLs are allowed.");
   }
   if ((url.protocol === "http:" && url.port && url.port !== "80") || (url.protocol === "https:" && url.port && url.port !== "443")) {
@@ -45,32 +45,90 @@ async function assertPublicUrl(value: string) {
   return { url, address };
 }
 
-function pinnedRequest(url: URL, address: string, accept: string): Promise<Response> {
+function createDecompressor(encoding: string | null): Transform | null {
+  const normalized = (encoding ?? "").split(",")[0]?.trim().toLowerCase();
+  if (normalized === "gzip" || normalized === "x-gzip") return createGunzip();
+  if (normalized === "deflate") return createInflate();
+  if (normalized === "br") return createBrotliDecompress();
+  return null;
+}
+
+function pinnedRequest(url: URL, address: string, accept: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<Response> {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? https : http;
+    let settled = false;
+    const finishError = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    };
+
     const request = transport.get(url, {
-      headers: { Accept: accept, "User-Agent": "Labulubius-Navigator-Icon/1.0" },
-      timeout: FETCH_TIMEOUT_MS,
+      headers: {
+        Accept: accept,
+        "Accept-Encoding": "gzip, deflate, br",
+        "Accept-Language": "en-US,en;q=0.9",
+        "User-Agent": BROWSER_USER_AGENT,
+      },
+      timeout: timeoutMs,
       lookup: (_hostname, options, callback) => {
         const family = address.includes(":") ? 6 : 4;
         if (typeof options !== "number" && options.all) callback(null, [{ address, family }]);
         else callback(null, address, family);
       },
     }, (incoming) => {
-      const headers = new Headers();
-      for (let index = 0; index < incoming.rawHeaders.length; index += 2) headers.append(incoming.rawHeaders[index], incoming.rawHeaders[index + 1]);
-      resolve(new Response(Readable.toWeb(incoming) as ReadableStream<Uint8Array>, { status: incoming.statusCode || 500, headers }));
+      try {
+        const status = incoming.statusCode || 500;
+        const headers = new Headers();
+        for (let index = 0; index < incoming.rawHeaders.length; index += 2) {
+          headers.append(incoming.rawHeaders[index], incoming.rawHeaders[index + 1]);
+        }
+
+        const clear = () => clearTimeout(timer);
+        incoming.once("end", clear);
+        incoming.once("close", clear);
+        incoming.once("error", clear);
+
+        if (status === 204 || status === 205 || status === 304) {
+          incoming.resume();
+          settled = true;
+          clearTimeout(timer);
+          resolve(new Response(null, { status, headers }));
+          return;
+        }
+
+        const decompressor = createDecompressor(headers.get("content-encoding"));
+        let stream: Readable = incoming;
+        if (decompressor) {
+          headers.delete("content-length");
+          headers.delete("content-encoding");
+          incoming.on("error", (err) => decompressor.destroy(err));
+          stream = incoming.pipe(decompressor);
+        }
+
+        settled = true;
+        resolve(new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, { status, headers }));
+      } catch (error) {
+        incoming.resume();
+        finishError(error);
+      }
     });
+
+    const timer = setTimeout(() => {
+      request.destroy(new Error("Remote request timed out."));
+    }, timeoutMs);
+
     request.on("timeout", () => request.destroy(new Error("Remote request timed out.")));
-    request.on("error", reject);
+    request.on("error", finishError);
   });
 }
 
-async function fetchPublicUrl(value: string, accept: string) {
+async function fetchPublicUrl(value: string, accept: string, timeoutMs = FETCH_TIMEOUT_MS) {
   let current = value;
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
     const { url, address } = await assertPublicUrl(current);
-    const response = await pinnedRequest(url, address, accept);
+    const response = await pinnedRequest(url, address, accept, timeoutMs);
 
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get("location");
@@ -79,29 +137,64 @@ async function fetchPublicUrl(value: string, accept: string) {
       current = new URL(location, url).href;
       continue;
     }
-    if (!response.ok) { await response.body?.cancel(); throw new Error(`Remote server returned ${response.status}.`); }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Remote server returned ${response.status}.`);
+    }
     return { response, finalUrl: url.href };
   }
   throw new Error("Too many redirects.");
 }
 
-async function readLimited(response: Response, maximum: number) {
+async function readLimited(
+  response: Response,
+  maximum: number,
+  options?: { truncate?: boolean; stopAtHeadEnd?: boolean },
+) {
+  const truncate = options?.truncate ?? false;
+  const stopAtHeadEnd = options?.stopAtHeadEnd ?? false;
   const declaredLength = Number(response.headers.get("content-length") ?? 0);
-  if (declaredLength > maximum) throw new Error("Remote file is too large.");
+  if (!truncate && declaredLength > maximum) {
+    await response.body?.cancel();
+    throw new Error("Remote file is too large.");
+  }
   if (!response.body) throw new Error("Remote response has no body.");
 
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let length = 0;
+  const decoder = stopAtHeadEnd ? new TextDecoder() : null;
+  let tail = "";
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    length += value.byteLength;
-    if (length > maximum) {
+
+    if (length + value.byteLength > maximum) {
+      if (truncate) {
+        const remaining = maximum - length;
+        if (remaining > 0) {
+          chunks.push(value.subarray(0, remaining));
+          length += remaining;
+        }
+        await reader.cancel();
+        break;
+      }
       await reader.cancel();
       throw new Error("Remote file is too large.");
     }
+
     chunks.push(value);
+    length += value.byteLength;
+
+    if (decoder) {
+      const text = tail + decoder.decode(value, { stream: true });
+      if (/<\/head>/i.test(text)) {
+        await reader.cancel();
+        break;
+      }
+      tail = text.slice(-16);
+    }
   }
 
   const bytes = new Uint8Array(length);
@@ -113,106 +206,77 @@ async function readLimited(response: Response, maximum: number) {
   return bytes;
 }
 
-function identifyImage(bytes: Uint8Array): Omit<IconFile, "bytes"> | null {
-  if (bytes.length >= 8 && bytes.slice(0, 8).every((value, index) => value === [137, 80, 78, 71, 13, 10, 26, 10][index])) {
-    return { contentType: "image/png", extension: "png" };
-  }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return { contentType: "image/jpeg", extension: "jpg" };
-  }
-  const signature = new TextDecoder().decode(bytes.slice(0, 12));
-  if (signature.startsWith("GIF87a") || signature.startsWith("GIF89a")) {
-    return { contentType: "image/gif", extension: "gif" };
-  }
-  if (signature.startsWith("RIFF") && signature.slice(8, 12) === "WEBP") {
-    return { contentType: "image/webp", extension: "webp" };
-  }
-  if (bytes.length >= 4 && bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0) {
-    return { contentType: "image/x-icon", extension: "ico" };
-  }
-  const prefix = new TextDecoder().decode(bytes.slice(0, 2048)).trimStart().toLowerCase();
-  if (prefix.startsWith("<svg") || (prefix.startsWith("<?xml") && prefix.includes("<svg"))) {
-    return { contentType: "image/svg+xml", extension: "svg" };
-  }
-  return null;
-}
-
 async function downloadImage(url: string): Promise<IconFile> {
-  const { response } = await fetchPublicUrl(url, "image/avif,image/webp,image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.2");
+  if (url.toLowerCase().startsWith("data:")) {
+    const decoded = decodeDataImage(url);
+    if (!decoded) throw new Error("Inline icon is not a supported image.");
+    return decoded;
+  }
+  const { response } = await fetchPublicUrl(url, IMAGE_ACCEPT);
   const bytes = await readLimited(response, MAX_IMAGE_BYTES);
   const image = identifyImage(bytes);
   if (!image) throw new Error("Remote file is not a supported image.");
   return { bytes, ...image };
 }
 
-function readAttributes(tag: string) {
-  const attributes = new Map<string, string>();
-  const pattern = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
-  for (const match of tag.matchAll(pattern)) {
-    attributes.set(match[1].toLowerCase(), (match[2] ?? match[3] ?? match[4] ?? "").replaceAll("&amp;", "&"));
-  }
-  return attributes;
-}
-
-function iconCandidates(html: string, pageUrl: string) {
-  const candidates: Array<{ url: string; score: number }> = [];
-  const baseTag = html.match(/<base\b[^>]*>/i)?.[0];
-  const baseHref = baseTag ? readAttributes(baseTag).get("href") : undefined;
-  let baseUrl = pageUrl;
-  try {
-    if (baseHref) baseUrl = new URL(baseHref, pageUrl).href;
-  } catch {
-    // Ignore an invalid base element.
-  }
-
-  for (const match of html.matchAll(/<link\b[^>]*>/gi)) {
-    const attributes = readAttributes(match[0]);
-    const rel = (attributes.get("rel") ?? "").toLowerCase().split(/\s+/);
-    const href = attributes.get("href");
-    if (!href || !rel.some((value) => value === "icon" || value === "shortcut" || value === "apple-touch-icon" || value === "mask-icon")) continue;
-    try {
-      const sizes = attributes.get("sizes") ?? "";
-      const size = Math.max(0, ...Array.from(sizes.matchAll(/(\d+)x(\d+)/g), (item) => Number(item[1]) * Number(item[2])));
-      const score = (rel.includes("apple-touch-icon") ? 1_000_000 : 0) + size;
-      candidates.push({ url: new URL(href, baseUrl).href, score });
-    } catch {
-      // Ignore invalid icon URLs from remote markup.
-    }
-  }
-  return candidates.sort((a, b) => b.score - a.score).map(({ url }) => url);
-}
-
 async function discoverIcon(siteUrl: string, customSource: string | null) {
-  const candidates: string[] = customSource ? [customSource] : [];
+  const startedAt = Date.now();
+  const directCandidates: string[] = customSource ? [customSource] : [];
   let finalSiteUrl = siteUrl;
+  let lastError: string | null = null;
 
   try {
-    const { response, finalUrl } = await fetchPublicUrl(siteUrl, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1");
-    const contentType = response.headers.get("content-type") ?? "";
+    const { response, finalUrl } = await fetchPublicUrl(siteUrl, HTML_ACCEPT);
+    const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
     if (contentType.includes("text/html") || contentType.includes("application/xhtml+xml") || !contentType) {
-      const html = new TextDecoder().decode(await readLimited(response, MAX_HTML_BYTES));
-      candidates.push(...iconCandidates(html, finalUrl));
+      const htmlBytes = await readLimited(response, MAX_HTML_BYTES, { truncate: true, stopAtHeadEnd: true });
+      const html = new TextDecoder().decode(htmlBytes);
+      directCandidates.push(...iconCandidates(html, finalUrl).slice(0, MAX_HTML_CANDIDATES));
+    } else {
+      await response.body?.cancel();
     }
     finalSiteUrl = finalUrl;
-  } catch {
-    // Conventional root icon paths can still work if the page blocks crawlers.
+  } catch (error) {
+    lastError = error instanceof Error ? error.message : String(error);
+    // Conventional root icon paths and public fallbacks can still work if the page blocks crawlers.
   }
 
-  const origin = new URL(finalSiteUrl).origin;
-  candidates.push(
-    new URL("/favicon.ico", origin).href,
-    new URL("/favicon.svg", origin).href,
-    new URL("/apple-touch-icon.png", origin).href,
-    `https://icons.duckduckgo.com/ip3/${new URL(finalSiteUrl).hostname}.ico`,
-  );
+  const origins = [...new Set([new URL(finalSiteUrl).origin, new URL(siteUrl).origin])];
+  for (const origin of origins) {
+    directCandidates.push(
+      new URL("/favicon.ico", origin).href,
+      new URL("/favicon.svg", origin).href,
+      new URL("/apple-touch-icon.png", origin).href,
+    );
+  }
 
-  for (const candidate of [...new Set(candidates)]) {
+  for (const candidate of [...new Set(directCandidates)]) {
+    if (Date.now() - startedAt > DIRECT_DISCOVERY_BUDGET_MS) break;
     try {
       return await downloadImage(candidate);
-    } catch {
-      // Continue through all advertised and conventional candidates.
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
     }
   }
+
+  const finalHostname = new URL(finalSiteUrl).hostname;
+  const originalHostname = new URL(siteUrl).hostname;
+  const fallbackCandidates = [
+    `https://icons.duckduckgo.com/ip3/${new URL(finalSiteUrl).hostname}.ico`,
+    ...(originalHostname !== finalHostname ? [`https://icons.duckduckgo.com/ip3/${originalHostname}.ico`] : []),
+    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(finalHostname)}&sz=128`,
+    ...(originalHostname !== finalHostname ? [`https://www.google.com/s2/favicons?domain=${encodeURIComponent(originalHostname)}&sz=128`] : []),
+  ];
+
+  for (const candidate of [...new Set(fallbackCandidates)]) {
+    try {
+      return await downloadImage(candidate);
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  console.warn(`[nav/icon] Could not discover icon for ${siteUrl} (last error: ${lastError ?? "none"})`);
   return null;
 }
 
@@ -278,7 +342,7 @@ async function updateIconIfCurrent(supabase: AdminClient, siteId: string, previo
   const result = previousIconUrl === null
     ? await query.is("icon_url", null).select("id").maybeSingle()
     : await query.eq("icon_url", previousIconUrl).select("id").maybeSingle();
-  if (result.error) throw result.error;
+  if (result.error) throw new Error(result.error.message || "Could not update website icon.");
   if (!result.data) throw new Error("The website icon changed during import. Please try again.");
 }
 
@@ -298,7 +362,7 @@ async function storeIcon(supabase: AdminClient, siteId: string, siteUrl: string,
     contentType: icon.contentType,
     upsert: false,
   });
-  if (uploadError) throw uploadError;
+  if (uploadError) throw new Error(uploadError.message || "Could not upload website icon.");
 
   const { data: publicUrlData } = supabase.storage.from(BUCKET).getPublicUrl(path);
   try {
@@ -334,6 +398,7 @@ export async function POST(request: Request) {
     return Response.json(await storeIcon(supabase, siteId, site.url, sourceUrl, site.icon_url));
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not import the website icon.";
+    console.error("[nav/icon] POST failed:", error);
     return Response.json({ error: message }, { status: 500 });
   }
 }
@@ -356,6 +421,7 @@ export async function DELETE(request: Request) {
     return Response.json({ status: "deleted" });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Unknown error";
+    console.error("[nav/icon] DELETE failed:", error);
     const message = websiteDeleted
       ? `Website deleted, but its stored icon could not be removed: ${detail}`
       : `Could not delete the website: ${detail}`;

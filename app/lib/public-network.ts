@@ -41,5 +41,5 @@ export async function publicAddress(hostname: string) {
   const fake = new BlockList(); fake.addSubnet("198.18.0.0", 15, "ipv4");
   if (addresses.length && addresses.every((address) => isIP(address) === 4 && fake.check(address, "ipv4"))) addresses = await publicDns(host);
   if (!addresses.length || addresses.some((address) => !globallyRoutable(address))) throw new Error("The hostname does not resolve only to public addresses.");
-  return addresses[0];
+  return addresses.find((address) => isIP(address) === 4) ?? addresses[0];
 }
