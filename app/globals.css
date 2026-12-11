@@ -236,7 +236,7 @@ html[data-theme="dark"] .plasma-desktop {
     position: fixed;
     inset: 43px 0 0;
     width: 100%;
-    z-index: 20;
+    z-index: 50;
   }
   .plasma-desktop :is(.places-sidebar, .directory-sidebar) {
     background: var(--window);
@@ -255,7 +255,7 @@ html[data-theme="dark"] .plasma-desktop {
     transform: translateX(-100%);
     visibility: hidden;
     pointer-events: none;
-    z-index: 21;
+    z-index: 51;
   }
   .plasma-desktop[data-mobile-sidebar-open="true"] :is(.places-sidebar, .directory-sidebar) {
     display: block;

@@ -81,3 +81,18 @@ test("toolbar dimensions preserve the frame and center mobile controls", () => {
   assert.match(mobile, /\.account-control, \.theme-control \{[^}]*height: 34px; justify-content: center; padding: 0; width: 34px/);
   assert.match(mobile, /\.account-control > svg:last-child:not\(:first-child\) \{ display: none; \}/);
 });
+
+test("mobile sidebar backdrop stacks above task header and composer overlays", () => {
+  const mobile = styles.split("@media (max-width: 760px)")[1].split("@media (prefers-reduced-motion")[0];
+  const tasksCss = readFileSync(new URL("../app/tasks/tasks.css", import.meta.url), "utf8");
+  const backdropZ = Number(mobile.match(/\.plasma-desktop \.mobile-sidebar-backdrop \{[^}]*z-index: (\d+)/)?.[1]);
+  const sidebarZ = Number(mobile.match(/\.plasma-desktop :is\(\.places-sidebar, \.directory-sidebar\) \{[^}]*z-index: (\d+)/)?.[1]);
+  const dialogZ = Number(styles.match(/\.dialog-backdrop \{[^}]*z-index: (\d+)/)?.[1]);
+  const taskHeaderZ = Number(tasksCss.match(/\.task-header \{[^}]*z-index: (\d+)/)?.[1]);
+  const composerDetailsZ = Number(tasksCss.match(/\.task-composer-details \{[^}]*z-index: (\d+)/)?.[1]);
+
+  assert.ok(backdropZ > taskHeaderZ, `expected backdrop z-index (${backdropZ}) > task-header (${taskHeaderZ})`);
+  assert.ok(backdropZ > composerDetailsZ, `expected backdrop z-index (${backdropZ}) > task-composer-details (${composerDetailsZ})`);
+  assert.ok(sidebarZ > backdropZ, `expected mobile sidebar z-index (${sidebarZ}) > backdrop (${backdropZ})`);
+  assert.ok(dialogZ > sidebarZ, `expected dialog-backdrop z-index (${dialogZ}) > mobile sidebar (${sidebarZ})`);
+});
