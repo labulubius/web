@@ -49,10 +49,10 @@ function nodes(tree) { return tree && typeof tree === "object" ? [tree, ...tree.
 test("task card body is inert and edit/delete stay separate without complete circle or Important star", () => {
   const calls = [];
   const dragStart = () => {};
-  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: { role: "button", tabIndex: 0 }, listeners: { onPointerDown: dragStart, onKeyDown: dragStart }, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
     () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
-    { Translate: { toString: () => undefined } }, "chevron", "pencil", "trash", (date) => date,
+    { Translate: { toString: () => undefined } }, "pencil", "trash", (date) => date,
   );
   const tree = renderRow({ task, disabled: false, expanded: false, onToggleExpand() {}, onOpen: () => calls.push(["edit", { task }]), onDelete: () => calls.push(["delete", task]) });
   const all = nodes(tree);
@@ -70,9 +70,10 @@ test("task card body is inert and edit/delete stay separate without complete cir
   assert.doesNotMatch(source, /GripVertical|task-drag-handle|task-important|task-check/);
   let stopped = 0;
   const stopEvent = { stopPropagation() { stopped++; } };
+  all.find((n) => n.props.className === "task-list-actions").props.onClick(stopEvent);
   all.find((n) => n.props.className === "task-list-actions").props.onMouseDown(stopEvent);
   all.find((n) => n.props.className === "task-list-actions").props.onPointerDown(stopEvent);
-  assert.equal(stopped, 2, "task actions stop mouse and pointer drag activation");
+  assert.equal(stopped, 3, "task actions stop click, mouse, and pointer propagation");
   for (const action of ["Delete", "Edit"]) all.find((n) => n.props["aria-label"]?.startsWith(`${action} ${task.title}`)).props.onClick();
   assert.deepEqual(calls, [["delete", task], ["edit", { task }]]);
   const actionLabels = all.filter((n) => ["Edit task", "Delete task"].includes(n.props.title)).map((n) => n.props.title);
@@ -382,10 +383,10 @@ test("inline task composer expands on blank submit and supports full details, da
 });
 
 test("task rows show start and due dates independently and omit redundant unscheduled metadata", () => {
-  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: {}, listeners: {}, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
     () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
-    { Translate: { toString: () => undefined } }, "chevron", "pencil", "trash", (date) => date,
+    { Translate: { toString: () => undefined } }, "pencil", "trash", (date) => date,
   );
   for (const [startDate, endDate, expected] of [
     ["2026-10-10", "2026-10-10", "2026-10-10"],
@@ -407,10 +408,10 @@ test("task rows show start and due dates independently and omit redundant unsche
 });
 
 test("task rows preview descriptions inline and toggle multi-line descriptions cleanly", () => {
-  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: {}, listeners: {}, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
     () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
-    { Translate: { toString: () => undefined } }, "chevron", "pencil", "trash", (date) => date,
+    { Translate: { toString: () => undefined } }, "pencil", "trash", (date) => date,
   );
   const noDesc = nodes(renderRow({
     task: { ...task, description: "   " },
@@ -433,13 +434,13 @@ test("task rows preview descriptions inline and toggle multi-line descriptions c
     task: { ...task, description: "Line 1\nLine 2" },
     disabled: false, expanded: false, onToggleExpand: () => toggled++, onOpen() {}, onDelete() {},
   }));
-  const collapsedP = multiCollapsed.find((node) => node.tag === "p");
-  assert.match(collapsedP.props.className, /expandable/);
-  collapsedP.props.onClick();
-  const expandBtn = multiCollapsed.find((node) => node.props.className?.includes("task-expand"));
-  assert.equal(expandBtn.props["aria-expanded"], false);
-  expandBtn.props.onClick();
-  assert.equal(toggled, 2);
+  const collapsedLi = multiCollapsed.find((node) => node.tag === "li");
+  assert.match(collapsedLi.props.className, /\bexpandable\b/);
+  assert.ok(!multiCollapsed.some((node) => node.props.className?.includes("task-expand")));
+  const collapsedMain = multiCollapsed.find((node) => node.props.className === "task-list-main");
+  assert.equal(collapsedMain.props["aria-expanded"], false);
+  collapsedLi.props.onClick();
+  assert.equal(toggled, 1);
 
   const multiExpanded = nodes(renderRow({
     task: { ...task, description: "Line 1\nLine 2" },
@@ -447,16 +448,19 @@ test("task rows preview descriptions inline and toggle multi-line descriptions c
   }));
   const expandedLi = multiExpanded.find((node) => node.tag === "li");
   assert.match(expandedLi.props.className, /\bexpanded\b/);
+  expandedLi.props.onClick();
+  assert.equal(toggled, 2, "clicking card title/blank area collapses an expanded card");
   const expandedP = multiExpanded.find((node) => node.tag === "p");
   assert.match(expandedP.props.className, /\bexpanded\b/);
-  assert.equal(expandedP.props.onClick, undefined, "expanded description allows text selection without collapsing");
   let stopped = 0;
+  expandedP.props.onClick({ stopPropagation() { stopped++; } });
   expandedP.props.onMouseDown({ stopPropagation() { stopped++; } });
   expandedP.props.onPointerDown({ stopPropagation() { stopped++; } });
   expandedP.props.onTouchStart({ stopPropagation() { stopped++; } });
-  assert.equal(stopped, 3, "expanded description stops mouse, pointer, and touch drag activation so text stays selectable");
-  const collapseBtn = multiExpanded.find((node) => node.props.className?.includes("task-expand"));
-  assert.equal(collapseBtn.props["aria-expanded"], true);
+  assert.equal(stopped, 4, "expanded description stops click, mouse, pointer, and touch so text stays selectable without collapsing");
+  const expandedMain = multiExpanded.find((node) => node.props.className === "task-list-main");
+  assert.equal(expandedMain.props["aria-expanded"], true);
+  assert.ok(!multiExpanded.some((node) => node.props.className?.includes("task-expand")));
 });
 
 test("Archive remains an ordinary project without Important or All tasks filters", () => {
@@ -553,7 +557,7 @@ test("sortable tasks and nav items use CSS.Translate to avoid scaling/distorting
 
 test("task list suppresses post-drag description clicks and keeps project and task DndContexts separate", () => {
   assert.match(source, /blockTaskClick\.current = true/);
-  assert.match(source, /event\.target\.closest\("\.task-description"\)/);
+  assert.match(source, /event\.target\.closest\("\.task-list li\.expandable"\)/);
   assert.doesNotMatch(source, /return <DndContext/);
 });
 

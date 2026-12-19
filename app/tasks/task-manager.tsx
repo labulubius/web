@@ -3,7 +3,7 @@
 import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, type Modifier, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, Folder, Home, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Folder, Home, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OwnerGate } from "../owner-access";
 import { useSiteAuth } from "../site-auth";
@@ -82,14 +82,14 @@ function SortableTaskRow({ task, disabled, expanded, onToggleExpand, onOpen, onD
   const meta = taskDateLabel(task);
   const stopDragStart = (event: { stopPropagation: () => void }) => event.stopPropagation();
 
-  return <li ref={setNodeRef} className={`reorderable${disabled ? " disabled" : ""}${isDragging ? " dragging" : ""}${isExpanded ? " expanded" : ""}${canExpand ? " has-expand" : ""}`} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} {...listeners}>
-    <div ref={setActivatorNodeRef} className="task-list-main" aria-label={`Reorder ${task.title}`} {...attributes}>
+  return <li ref={setNodeRef} className={`reorderable${disabled ? " disabled" : ""}${isDragging ? " dragging" : ""}${isExpanded ? " expanded" : ""}${canExpand ? " expandable" : ""}`} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} onClick={canExpand ? onToggleExpand : undefined} {...listeners}>
+    <div ref={setActivatorNodeRef} className="task-list-main" aria-label={`Reorder ${task.title}`} aria-expanded={canExpand ? isExpanded : undefined} {...attributes}>
       <strong>{task.title}</strong>
       {description && (
         <p
           ref={descriptionRef}
           className={`task-description${isExpanded ? " expanded" : ""}${!isExpanded && canExpand ? " expandable" : ""}`}
-          onClick={!isExpanded && canExpand ? onToggleExpand : undefined}
+          onClick={isExpanded ? stopDragStart : undefined}
           onMouseDown={isExpanded ? stopDragStart : undefined}
           onPointerDown={isExpanded ? stopDragStart : undefined}
           onTouchStart={isExpanded ? stopDragStart : undefined}
@@ -97,17 +97,7 @@ function SortableTaskRow({ task, disabled, expanded, onToggleExpand, onOpen, onD
       )}
       {meta && <span className="task-list-meta">{meta}</span>}
     </div>
-    <span className="task-list-actions" onMouseDown={stopDragStart} onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart}>
-      {canExpand && (
-        <button
-          type="button"
-          className={`task-expand${isExpanded ? " expanded" : ""}`}
-          onClick={onToggleExpand}
-          aria-expanded={isExpanded}
-          aria-label={isExpanded ? `Collapse description for ${task.title}` : `Expand description for ${task.title}`}
-          title={isExpanded ? "Collapse description" : "Expand description"}
-        ><ChevronDown size={14} /></button>
-      )}
+    <span className="task-list-actions" onClick={stopDragStart} onMouseDown={stopDragStart} onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart}>
       <button type="button" disabled={disabled} onClick={onOpen} aria-label={`Edit ${task.title}`} title="Edit task"><Pencil size={14} /></button>
       <button type="button" disabled={disabled} onClick={onDelete} aria-label={`Delete ${task.title}`} title="Delete task"><Trash2 size={14} /></button>
     </span>
@@ -521,7 +511,7 @@ function TaskWorkspace() {
         onTouchStartCapture={() => { blockTaskClick.current = false; }}
         onKeyDownCapture={() => { blockTaskClick.current = false; }}
         onClickCapture={(event) => {
-          if (!blockTaskClick.current || !(event.target instanceof Element) || !event.target.closest(".task-description")) return;
+          if (!blockTaskClick.current || !(event.target instanceof Element) || !event.target.closest(".task-list li.expandable")) return;
           event.preventDefault();
           event.stopPropagation();
           blockTaskClick.current = false;
