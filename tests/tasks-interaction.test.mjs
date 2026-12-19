@@ -46,44 +46,42 @@ test("failed deletion does not close the current dialog", async () => {
 const h = (tag, props, ...children) => ({ tag, props: props ?? {}, children: children.flat(Infinity).filter(Boolean) });
 function nodes(tree) { return tree && typeof tree === "object" ? [tree, ...tree.children.flatMap(nodes)] : []; }
 
-test("task body is inert and edit, delete, complete stay separate without Important star", () => {
+test("task card body is inert and edit/delete stay separate without complete circle or Important star", () => {
   const calls = [];
   const dragStart = () => {};
-  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: { role: "button", tabIndex: 0 }, listeners: { onPointerDown: dragStart, onKeyDown: dragStart }, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
     () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
-    { Translate: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
+    { Translate: { toString: () => undefined } }, "chevron", "pencil", "trash", (date) => date,
   );
-  const tree = renderRow({ task, disabled: false, expanded: false, onToggleExpand() {}, onOpen: () => calls.push(["edit", { task }]), onDelete: () => calls.push(["delete", task]), onComplete: () => calls.push(["complete", task]) });
+  const tree = renderRow({ task, disabled: false, expanded: false, onToggleExpand() {}, onOpen: () => calls.push(["edit", { task }]), onDelete: () => calls.push(["delete", task]) });
   const all = nodes(tree);
   const body = all.find((n) => n.props.className === "task-list-main");
   assert.equal(body.tag, "div");
   assert.equal(body.props.onClick, undefined);
   const taskRow = all.find((n) => n.tag === "li");
   assert.equal(taskRow.props.onClick, undefined);
-  assert.equal(taskRow.props.onPointerDown, dragStart, "the whole row starts pointer dragging");
-  assert.equal(body.props.onKeyDown, undefined, "keyboard events bubble to the row listener");
+  assert.equal(taskRow.props.onPointerDown, dragStart, "the whole card starts pointer dragging");
+  assert.equal(body.props.onKeyDown, undefined, "keyboard events bubble to the card listener");
   assert.equal(body.props.role, "button");
   assert.equal(body.props.tabIndex, 0);
   assert.equal(body.props["aria-label"], `Reorder ${task.title}`);
-  assert.ok(!all.some((n) => n.props.className === "task-drag-handle"));
-  assert.doesNotMatch(source, /GripVertical|task-drag-handle|task-important/);
+  assert.ok(!all.some((n) => n.props.className === "task-drag-handle" || n.props.className === "task-check"));
+  assert.doesNotMatch(source, /GripVertical|task-drag-handle|task-important|task-check/);
   let stopped = 0;
   const stopEvent = { stopPropagation() { stopped++; } };
-  all.find((n) => n.props.className === "task-check").props.onMouseDown(stopEvent);
-  all.find((n) => n.props.className === "task-check").props.onPointerDown(stopEvent);
   all.find((n) => n.props.className === "task-list-actions").props.onMouseDown(stopEvent);
   all.find((n) => n.props.className === "task-list-actions").props.onPointerDown(stopEvent);
-  assert.equal(stopped, 4, "task actions stop mouse and pointer drag activation");
-  for (const action of ["Delete", "Edit", "Complete"]) all.find((n) => n.props["aria-label"]?.startsWith(`${action} ${task.title}`)).props.onClick();
-  assert.deepEqual(calls, [["delete", task], ["edit", { task }], ["complete", task]]);
+  assert.equal(stopped, 2, "task actions stop mouse and pointer drag activation");
+  for (const action of ["Delete", "Edit"]) all.find((n) => n.props["aria-label"]?.startsWith(`${action} ${task.title}`)).props.onClick();
+  assert.deepEqual(calls, [["delete", task], ["edit", { task }]]);
   const actionLabels = all.filter((n) => ["Edit task", "Delete task"].includes(n.props.title)).map((n) => n.props.title);
   assert.deepEqual(actionLabels, ["Edit task", "Delete task"]);
-  assert.equal(all.find((n) => n.props.className === "task-check").props.disabled, false, "complete stays clickable while idle");
-  const busy = nodes(renderRow({ task, disabled: true, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {} }));
-  assert.equal(busy.find((n) => n.props.className === "task-check").props.disabled, true, "complete is locked while a save is in flight");
-  const renderList = new Function("h", "useState", "SortableContext", "SortableTaskRow", "verticalListSortingStrategy", `${compile(list)}; return TaskList;`)(
-    h, (initial) => [typeof initial === "function" ? initial() : initial, () => {}], "sortable-context", "sortable-row", "vertical",
+  assert.equal(all.find((n) => n.props.title === "Delete task").props.disabled, false, "delete stays clickable while idle");
+  const busy = nodes(renderRow({ task, disabled: true, expanded: false, onToggleExpand() {}, onOpen() {}, onDelete() {} }));
+  assert.equal(busy.find((n) => n.props.title === "Delete task").props.disabled, true, "delete is locked while a save is in flight");
+  const renderList = new Function("h", "useState", "SortableContext", "SortableTaskRow", "rectSortingStrategy", `${compile(list)}; return TaskList;`)(
+    h, (initial) => [typeof initial === "function" ? initial() : initial, () => {}], "sortable-context", "sortable-row", "rect",
   );
   assert.equal(renderList({ tasks: [] }), null, "empty task list renders nothing");
   const multiList = nodes(renderList({
@@ -91,7 +89,6 @@ test("task body is inert and edit, delete, complete stay separate without Import
     disabled: false,
     listRef: { current: null },
     onOpen() {},
-    onComplete() {},
     onDelete() {},
   }));
   assert.equal("projectName" in multiList.find((n) => n.tag === "sortable-row").props, false);
@@ -385,10 +382,10 @@ test("inline task composer expands on blank submit and supports full details, da
 });
 
 test("task rows show start and due dates independently and omit redundant unscheduled metadata", () => {
-  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: {}, listeners: {}, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
     () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
-    { Translate: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
+    { Translate: { toString: () => undefined } }, "chevron", "pencil", "trash", (date) => date,
   );
   for (const [startDate, endDate, expected] of [
     ["2026-10-10", "2026-10-10", "2026-10-10"],
@@ -398,33 +395,33 @@ test("task rows show start and due dates independently and omit redundant unsche
   ]) {
     const tree = renderRow({
       task: { ...task, startDate, endDate },
-      disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
+      disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onDelete() {},
     });
     assert.ok(nodes(tree).some((node) => node.tag === "span" && node.props.className === "task-list-meta" && node.children.includes(expected)), expected);
   }
   const cleanTree = renderRow({
     task: { ...task, startDate: null, endDate: null },
-    disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
+    disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onDelete() {},
   });
   assert.ok(!nodes(cleanTree).some((node) => node.props.className === "task-list-meta"));
 });
 
 test("task rows preview descriptions inline and toggle multi-line descriptions cleanly", () => {
-  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Circle", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
+  const renderRow = new Function("h", "useSortable", "useEffect", "useRef", "useState", "CSS", "ChevronDown", "Pencil", "Trash2", "shortDate", compile(dateLabel) + ";" + compile(row) + "; return SortableTaskRow;")(
     h, () => ({ attributes: {}, listeners: {}, setNodeRef() {}, setActivatorNodeRef() {}, transform: null, transition: undefined, isDragging: false }),
     () => {}, (current) => ({ current }), (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
-    { Translate: { toString: () => undefined } }, "chevron", "circle", "pencil", "trash", (date) => date,
+    { Translate: { toString: () => undefined } }, "chevron", "pencil", "trash", (date) => date,
   );
   const noDesc = nodes(renderRow({
     task: { ...task, description: "   " },
-    disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
+    disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onDelete() {},
   }));
   assert.ok(!noDesc.some((node) => node.tag === "p"));
   assert.ok(!noDesc.some((node) => node.props.className?.includes("task-expand")));
 
   const shortDesc = nodes(renderRow({
     task: { ...task, description: "Short note" },
-    disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onComplete() {}, onDelete() {},
+    disabled: false, expanded: false, onToggleExpand() {}, onOpen() {}, onDelete() {},
   }));
   const shortP = shortDesc.find((node) => node.tag === "p");
   assert.equal(shortP.props.className, "task-description");
@@ -434,7 +431,7 @@ test("task rows preview descriptions inline and toggle multi-line descriptions c
   let toggled = 0;
   const multiCollapsed = nodes(renderRow({
     task: { ...task, description: "Line 1\nLine 2" },
-    disabled: false, expanded: false, onToggleExpand: () => toggled++, onOpen() {}, onComplete() {}, onDelete() {},
+    disabled: false, expanded: false, onToggleExpand: () => toggled++, onOpen() {}, onDelete() {},
   }));
   const collapsedP = multiCollapsed.find((node) => node.tag === "p");
   assert.match(collapsedP.props.className, /expandable/);
@@ -446,7 +443,7 @@ test("task rows preview descriptions inline and toggle multi-line descriptions c
 
   const multiExpanded = nodes(renderRow({
     task: { ...task, description: "Line 1\nLine 2" },
-    disabled: false, expanded: true, onToggleExpand: () => toggled++, onOpen() {}, onComplete() {}, onDelete() {},
+    disabled: false, expanded: true, onToggleExpand: () => toggled++, onOpen() {}, onDelete() {},
   }));
   const expandedLi = multiExpanded.find((node) => node.tag === "li");
   assert.match(expandedLi.props.className, /\bexpanded\b/);
@@ -499,14 +496,16 @@ test("task list sorting persists base order with rollback on failure", () => {
   assert.match(source, /sortableKeyboardCoordinates/);
 });
 
-test("task list dragging stays inside the visible list", () => {
+test("task card dragging stays inside the visible grid", () => {
   const restrict = parsed.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "restrictTaskListDrag");
   const modifier = new Function(`${compile(restrict)}; return restrictTaskListDrag;`)();
-  const transform = { x: 24, y: 500, scaleX: 1, scaleY: 1 };
-  const list = { getBoundingClientRect: () => ({ top: 100, bottom: 300 }) };
-  assert.deepEqual(modifier(list, { active: { id: "list:task-1" }, draggingNodeRect: { top: 120, bottom: 175 }, transform }), { ...transform, x: 0, y: 125 });
-  assert.deepEqual(modifier(list, { active: { id: "list:task-1" }, draggingNodeRect: { top: 120, bottom: 175 }, transform: { ...transform, y: -100 } }), { ...transform, x: 0, y: -20 });
-  assert.equal(modifier(list, { active: { id: "project-1" }, draggingNodeRect: { top: 120, bottom: 175 }, transform }), transform, "project dragging is unchanged");
+  const transform = { x: 240, y: 500, scaleX: 1, scaleY: 1 };
+  const list = { getBoundingClientRect: () => ({ left: 50, right: 650, top: 100, bottom: 300 }) };
+  const rect = { left: 100, right: 380, top: 120, bottom: 175 };
+  assert.deepEqual(modifier(list, { active: { id: "list:task-1" }, draggingNodeRect: rect, transform }), { ...transform, x: 240, y: 125 });
+  assert.deepEqual(modifier(list, { active: { id: "list:task-1" }, draggingNodeRect: rect, transform: { ...transform, x: 400, y: -100 } }), { ...transform, x: 270, y: -20 });
+  assert.deepEqual(modifier(list, { active: { id: "list:task-1" }, draggingNodeRect: rect, transform: { ...transform, x: -100, y: 0 } }), { ...transform, x: -50, y: 0 });
+  assert.equal(modifier(list, { active: { id: "project-1" }, draggingNodeRect: rect, transform }), transform, "project dragging is unchanged");
   assert.match(source, /modifiers=\{\[taskListModifier\]\}/);
   assert.match(source, /<ul ref=\{listRef\} className="task-list">/);
 });

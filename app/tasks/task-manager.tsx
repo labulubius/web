@@ -1,9 +1,9 @@
 "use client";
 
 import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, type Modifier, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, Circle, Folder, Home, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, Folder, Home, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OwnerGate } from "../owner-access";
 import { useSiteAuth } from "../site-auth";
@@ -22,7 +22,10 @@ function restrictTaskListDrag(list: HTMLUListElement | null, { active, draggingN
   const bounds = list.getBoundingClientRect();
   return {
     ...transform,
-    x: 0,
+    x: Math.min(
+      Math.max(transform.x, bounds.left - draggingNodeRect.left),
+      bounds.right - draggingNodeRect.right,
+    ),
     y: Math.min(
       Math.max(transform.y, bounds.top - draggingNodeRect.top),
       bounds.bottom - draggingNodeRect.bottom,
@@ -41,13 +44,12 @@ function taskDateLabel(task: PersonalTask) {
   return "";
 }
 
-function SortableTaskRow({ task, disabled, expanded, onToggleExpand, onOpen, onComplete, onDelete }: {
+function SortableTaskRow({ task, disabled, expanded, onToggleExpand, onOpen, onDelete }: {
   task: PersonalTask;
   disabled: boolean;
   expanded: boolean;
   onToggleExpand: () => void;
   onOpen: () => void;
-  onComplete: () => void;
   onDelete: () => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: `list:${task.id}`, disabled });
@@ -80,8 +82,7 @@ function SortableTaskRow({ task, disabled, expanded, onToggleExpand, onOpen, onC
   const meta = taskDateLabel(task);
   const stopDragStart = (event: { stopPropagation: () => void }) => event.stopPropagation();
 
-  return <li ref={setNodeRef} className={`reorderable${disabled ? " disabled" : ""}${isDragging ? " dragging" : ""}${isExpanded ? " expanded" : ""}`} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} {...listeners}>
-    <button className="task-check" type="button" aria-label={`Complete ${task.title}`} title="Complete and remove task" disabled={disabled} onMouseDown={stopDragStart} onPointerDown={stopDragStart} onTouchStart={stopDragStart} onKeyDown={stopDragStart} onClick={onComplete}><Circle size={15} /></button>
+  return <li ref={setNodeRef} className={`reorderable${disabled ? " disabled" : ""}${isDragging ? " dragging" : ""}${isExpanded ? " expanded" : ""}${canExpand ? " has-expand" : ""}`} style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 2 : undefined }} onContextMenu={(event) => { if (!disabled) event.preventDefault(); }} {...listeners}>
     <div ref={setActivatorNodeRef} className="task-list-main" aria-label={`Reorder ${task.title}`} {...attributes}>
       <strong>{task.title}</strong>
       {description && (
@@ -113,12 +114,11 @@ function SortableTaskRow({ task, disabled, expanded, onToggleExpand, onOpen, onC
   </li>;
 }
 
-function TaskList({ tasks, disabled, listRef, onOpen, onComplete, onDelete }: {
+function TaskList({ tasks, disabled, listRef, onOpen, onDelete }: {
   tasks: PersonalTask[];
   disabled: boolean;
   listRef: RefObject<HTMLUListElement | null>;
   onOpen: (value: TaskDialogValue) => void;
-  onComplete: (task: PersonalTask) => void;
   onDelete: (task: PersonalTask) => void;
 }) {
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
@@ -126,7 +126,7 @@ function TaskList({ tasks, disabled, listRef, onOpen, onComplete, onDelete }: {
     setExpandedIds((current) => current.includes(taskId) ? current.filter((id) => id !== taskId) : [...current, taskId]);
   };
   if (!tasks.length) return null;
-  return <SortableContext items={tasks.map((task) => `list:${task.id}`)} strategy={verticalListSortingStrategy}>
+  return <SortableContext items={tasks.map((task) => `list:${task.id}`)} strategy={rectSortingStrategy}>
     <ul ref={listRef} className="task-list">{tasks.map((task) => <SortableTaskRow
       key={task.id}
       task={task}
@@ -134,7 +134,6 @@ function TaskList({ tasks, disabled, listRef, onOpen, onComplete, onDelete }: {
       expanded={expandedIds.includes(task.id)}
       onToggleExpand={() => toggleExpanded(task.id)}
       onOpen={() => onOpen({ task })}
-      onComplete={() => onComplete(task)}
       onDelete={() => onDelete(task)}
     />)}</ul>
   </SortableContext>;
@@ -433,11 +432,6 @@ function TaskWorkspace() {
     }
   }
 
-  async function completeTask(task: PersonalTask) {
-    const ok = await mutate(`/api/tasks/${task.id}`, { method: "DELETE" });
-    if (ok) closeTaskDialog();
-  }
-
   async function deleteTask(task: PersonalTask) {
     if (!window.confirm(`Delete “${task.title}”? This cannot be undone.`)) return;
     const ok = await mutate(`/api/tasks/${task.id}`, { method: "DELETE" });
@@ -536,7 +530,7 @@ function TaskWorkspace() {
         <TaskComposer heading={title} taskCount={visibleTasks.length} projects={data.projects} selectedProject={selectedProject} onCreate={createTask} />
         {error && <p className="task-error" role="alert">{error}</p>}
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[taskListModifier]} onDragStart={() => { blockTaskClick.current = true; setDraggingTask(true); if (typeof navigator !== "undefined") navigator.vibrate?.(12); }} onDragCancel={() => { blockTaskClick.current = true; setDraggingTask(false); }} onDragEnd={(event) => { blockTaskClick.current = true; setDraggingTask(false); void taskListDragEnd(event); }}>
-          <TaskList tasks={visibleTasks} disabled={false} listRef={taskListRef} onOpen={setTaskDialog} onComplete={(task) => void completeTask(task)} onDelete={(task) => void deleteTask(task)} />
+          <TaskList tasks={visibleTasks} disabled={false} listRef={taskListRef} onOpen={setTaskDialog} onDelete={(task) => void deleteTask(task)} />
         </DndContext>
       </main>
     </div>
