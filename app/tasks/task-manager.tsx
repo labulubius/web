@@ -89,10 +89,6 @@ function SortableTaskRow({ task, disabled, expanded, onToggleExpand, onOpen, onD
         <p
           ref={descriptionRef}
           className={`task-description${isExpanded ? " expanded" : ""}${!isExpanded && canExpand ? " expandable" : ""}`}
-          onClick={isExpanded ? stopDragStart : undefined}
-          onMouseDown={isExpanded ? stopDragStart : undefined}
-          onPointerDown={isExpanded ? stopDragStart : undefined}
-          onTouchStart={isExpanded ? stopDragStart : undefined}
         >{description}</p>
       )}
       {meta && <span className="task-list-meta">{meta}</span>}

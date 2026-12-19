@@ -452,12 +452,10 @@ test("task rows preview descriptions inline and toggle multi-line descriptions c
   assert.equal(toggled, 2, "clicking card title/blank area collapses an expanded card");
   const expandedP = multiExpanded.find((node) => node.tag === "p");
   assert.match(expandedP.props.className, /\bexpanded\b/);
-  let stopped = 0;
-  expandedP.props.onClick({ stopPropagation() { stopped++; } });
-  expandedP.props.onMouseDown({ stopPropagation() { stopped++; } });
-  expandedP.props.onPointerDown({ stopPropagation() { stopped++; } });
-  expandedP.props.onTouchStart({ stopPropagation() { stopped++; } });
-  assert.equal(stopped, 4, "expanded description stops click, mouse, pointer, and touch so text stays selectable without collapsing");
+  assert.equal(expandedP.props.onClick, undefined, "clicking expanded description bubbles to card to collapse");
+  assert.equal(expandedP.props.onMouseDown, undefined);
+  assert.equal(expandedP.props.onPointerDown, undefined);
+  assert.equal(expandedP.props.onTouchStart, undefined);
   const expandedMain = multiExpanded.find((node) => node.props.className === "task-list-main");
   assert.equal(expandedMain.props["aria-expanded"], true);
   assert.ok(!multiExpanded.some((node) => node.props.className?.includes("task-expand")));
