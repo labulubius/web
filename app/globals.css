@@ -159,10 +159,11 @@ html[data-theme="dark"] .plasma-desktop {
 .status-indicator.offline { background: var(--neutral); }
 
 /* Home */
-.about-layout { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100%; transition: grid-template-columns 180ms ease; }
-.places-sidebar { background: var(--window); border-right: 1px solid var(--separator); min-width: 0; overflow: hidden; padding: 13px 8px; transition: border-color 180ms ease, padding 180ms ease; }
+.about-layout { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); height: 100%; min-height: 0; overflow: hidden; transition: grid-template-columns 180ms ease; }
+.about-content { height: 100%; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; }
+.places-sidebar { background: var(--window); border-right: 1px solid var(--separator); height: 100%; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; padding: 13px 8px; transition: border-color 180ms ease, padding 180ms ease; }
 .plasma-desktop[data-sidebar-collapsed="true"] .about-layout { grid-template-columns: 0 minmax(0, 1fr); }
-.plasma-desktop[data-sidebar-collapsed="true"] .places-sidebar { border-color: transparent; padding-left: 0; padding-right: 0; }
+.plasma-desktop[data-sidebar-collapsed="true"] .places-sidebar { border-color: transparent; overflow: hidden; padding-left: 0; padding-right: 0; }
 .places-sidebar h2 { color: var(--text-muted); font-size: 11px; font-weight: 500; margin: 8px 9px 5px; }
 .places-sidebar nav { display: flex; flex-direction: column; gap: 1px; }
 .places-sidebar a { align-items: center; border-radius: 3px; color: var(--text); display: flex; font-size: 12px; gap: 8px; padding: 7px 9px; text-decoration: none; }
@@ -227,7 +228,7 @@ html[data-theme="dark"] .plasma-desktop {
   .account-control, .theme-control { flex: none; height: 34px; justify-content: center; padding: 0; width: 34px; }
   .account-control > svg:last-child:not(:first-child) { display: none; }
   .status-bar { display: none; }
-  .about-layout { display: block; }
+  .about-layout { display: block; height: 100%; }
   .places-sidebar { display: none; }
   .plasma-desktop .mobile-sidebar-backdrop {
     background: rgba(0, 0, 0, .45);
@@ -244,6 +245,7 @@ html[data-theme="dark"] .plasma-desktop {
     border-right: 1px solid var(--separator);
     box-shadow: 4px 0 16px rgba(0, 0, 0, .2);
     display: block;
+    height: auto;
     position: fixed;
     top: 43px;
     bottom: 0;
@@ -266,6 +268,8 @@ html[data-theme="dark"] .plasma-desktop {
   .plasma-desktop[data-mobile-sidebar-open="true"][data-sidebar-collapsed="true"] :is(.places-sidebar, .directory-sidebar) {
     display: block;
     border-right: 1px solid var(--separator);
+    overflow-x: hidden;
+    overflow-y: auto;
     padding: 13px 8px;
   }
   .plasma-desktop .directory-sidebar nav { flex-direction: column; width: auto; }

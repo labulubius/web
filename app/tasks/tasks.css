@@ -1,6 +1,6 @@
-.task-layout { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); height: 100%; min-height: 0; transition: grid-template-columns 180ms ease; }
+.task-layout { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); height: 100%; min-height: 0; overflow: hidden; transition: grid-template-columns 180ms ease; }
 .plasma-desktop[data-sidebar-collapsed="true"] .task-layout { grid-template-columns: 0 minmax(0, 1fr); }
-.plasma-desktop[data-sidebar-collapsed="true"] .tasks-sidebar { border-color: transparent; padding-left: 0; padding-right: 0; }
+.plasma-desktop[data-sidebar-collapsed="true"] .tasks-sidebar { border-color: transparent; overflow: hidden; padding-left: 0; padding-right: 0; }
 .tasks-sidebar { height: 100%; }
 .tasks-sidebar button { font: inherit; }
 .tasks-project-heading { align-items: center; display: flex; justify-content: space-between; margin: 8px 4px 5px 9px; }

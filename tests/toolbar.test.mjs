@@ -96,3 +96,19 @@ test("mobile sidebar backdrop stacks above task header and composer overlays", (
   assert.ok(sidebarZ > backdropZ, `expected mobile sidebar z-index (${sidebarZ}) > backdrop (${backdropZ})`);
   assert.ok(dialogZ > sidebarZ, `expected dialog-backdrop z-index (${dialogZ}) > mobile sidebar (${sidebarZ})`);
 });
+
+test("sidebar layouts lock height and scroll sidebars independently from main content", () => {
+  const desktop = styles.split("@media (max-width: 760px)")[0];
+  const mobile = styles.split("@media (max-width: 760px)")[1].split("@media (prefers-reduced-motion")[0];
+  const navCss = readFileSync(new URL("../app/nav/nav.css", import.meta.url), "utf8");
+  const tasksCss = readFileSync(new URL("../app/tasks/tasks.css", import.meta.url), "utf8");
+
+  assert.match(desktop, /\.about-layout \{[^}]*height: 100%; min-height: 0; overflow: hidden;/);
+  assert.match(desktop, /\.about-content \{[^}]*height: 100%; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto;/);
+  assert.match(desktop, /\.places-sidebar \{[^}]*height: 100%; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto;/);
+  assert.match(navCss, /\.directory-view \{[^}]*height: 100%; min-height: 0; overflow: hidden;/);
+  assert.match(navCss, /\.directory-sidebar \{[^}]*height: 100%; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto;/);
+  assert.match(navCss, /\.directory-content \{[^}]*height: 100%; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto;/);
+  assert.match(tasksCss, /\.task-layout \{[^}]*height: 100%; min-height: 0; overflow: hidden;/);
+  assert.match(mobile, /\.plasma-desktop :is\(\.places-sidebar, \.directory-sidebar\) \{[^}]*height: auto;/);
+});

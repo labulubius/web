@@ -10,6 +10,7 @@ export default function AboutPage() {
     <SiteShell active="/about" title="About" hasSidebar>
       <div className="about-layout">
         <PlacesSidebar active="/about" />
+        <div className="about-content">
         <div className="about-view">
         <header className="about-header">
           <span className="about-logo">L</span>
@@ -38,6 +39,7 @@ export default function AboutPage() {
           </section>
 
           <div className="credits"><Heart size={15} /> Built with curiosity and open source.</div>
+        </div>
         </div>
         </div>
       </div>
